@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.routers import auth, player_state, playlists, search, stream, tracks
+from app.routers import auth, player_state, playlists, search, stream, telegram, tracks
 
 settings = get_settings()
 
@@ -41,6 +41,7 @@ app.include_router(tracks.router)
 app.include_router(playlists.router)
 app.include_router(player_state.router)
 app.include_router(stream.router)
+app.include_router(telegram.router)
 
 
 @app.get("/api/health", tags=["system"])
