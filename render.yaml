@@ -1,0 +1,38 @@
+services:
+  - type: web
+    name: fartsounds-api
+    runtime: docker
+    dockerfilePath: ./backend/Dockerfile
+    dockerContext: ./backend
+    plan: starter
+    healthCheckPath: /api/health
+    envVars:
+      - key: APP_NAME
+        value: FartSounds
+      - key: ENV
+        value: production
+      - key: JWT_SECRET
+        generateValue: true
+      - key: INVITE_CODE
+        value: FARTSOUNDS
+      - key: DATABASE_URL
+        value: sqlite+aiosqlite:////storage/fartsounds.db
+      - key: STORAGE_PATH
+        value: /storage
+      - key: USE_ARQ_WORKER
+        value: "false"
+      - key: USE_X_ACCEL_REDIRECT
+        value: "false"
+      - key: CORS_ORIGINS
+        value: "*"
+    disk:
+      name: fartsounds-storage
+      mountPath: /storage
+      sizeGB: 5
+
+  - type: web
+    name: fartsounds-web
+    runtime: docker
+    dockerfilePath: ./web/Dockerfile
+    dockerContext: ./web
+    plan: starter
