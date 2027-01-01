@@ -1,0 +1,97 @@
+import React from 'react';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { Disc3, Heart, ListMusic, LogOut, Play, Smartphone } from 'lucide-react';
+import { api } from '../lib/api';
+import { useAuthStore } from '../store/authStore';
+import { usePlayerStore } from '../store/playerStore';
+
+export const ProfilePage: React.FC = () => {
+  const qc = useQueryClient();
+  const user = useAuthStore((s) => s.user);
+  const logout = useAuthStore((s) => s.logout);
+  const resetOnLogout = usePlayerStore((s) => s.resetOnLogout);
+
+  const statsQuery = useQuery({
+    queryKey: ['profile-stats'],
+    queryFn: api.stats,
+  });
+
+  const stats = statsQuery.data;
+
+  const handleLogout = () => {
+    resetOnLogout();
+    qc.clear();
+    logout();
+  };
+
+  return (
+    <div
+      className="h-full safe-scroll max-w-2xl mx-auto px-4 pb-[156px]"
+      style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
+    >
+      <h1 className="text-[30px] font-bold tracking-[-0.03em] text-white mb-5">Профиль</h1>
+
+      {/* User Card */}
+      <div className="glass-panel rounded-3xl p-5 flex items-center gap-4 mb-5">
+        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#ff375f] to-[#791f48] flex items-center justify-center text-[26px] font-bold text-white uppercase shrink-0">
+          {(user?.username || 'U').slice(0, 1)}
+        </div>
+        <div className="min-w-0">
+          <div className="text-[20px] font-bold text-white truncate">{user?.username}</div>
+          <div className="text-[13px] text-white/50 mt-0.5">
+            {user?.role === 'admin' ? 'Администратор' : 'Участник'} • FartSounds
+          </div>
+        </div>
+      </div>
+
+      {/* Stats Grid */}
+      <div className="grid grid-cols-2 gap-3 mb-5">
+        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
+          <Disc3 className="w-5 h-5 text-[#ff375f] mb-2" />
+          <div className="text-[26px] font-bold text-white tabular-nums">
+            {stats?.total_tracks ?? 0}
+          </div>
+          <div className="text-[12.5px] text-white/50">В медиатеке</div>
+        </div>
+        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
+          <Heart className="w-5 h-5 text-[#ff375f] mb-2" />
+          <div className="text-[26px] font-bold text-white tabular-nums">
+            {stats?.liked_tracks ?? 0}
+          </div>
+          <div className="text-[12.5px] text-white/50">Любимые</div>
+        </div>
+        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
+          <ListMusic className="w-5 h-5 text-white/70 mb-2" />
+          <div className="text-[26px] font-bold text-white tabular-nums">
+            {stats?.total_playlists ?? 0}
+          </div>
+          <div className="text-[12.5px] text-white/50">Плейлисты</div>
+        </div>
+        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
+          <Play className="w-5 h-5 text-white/70 mb-2" />
+          <div className="text-[26px] font-bold text-white tabular-nums">
+            {stats?.total_plays ?? 0}
+          </div>
+          <div className="text-[12.5px] text-white/50">Прослушиваний</div>
+        </div>
+      </div>
+
+      {/* iOS PWA Tip */}
+      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 flex items-start gap-3 mb-5">
+        <Smartphone className="w-5 h-5 text-white/60 shrink-0 mt-0.5" />
+        <div className="text-[13px] leading-relaxed text-white/60">
+          На iPhone откройте FartSounds в Safari, нажмите <strong className="text-white/85">«Поделиться»</strong> → <strong className="text-white/85">«На экран Домой»</strong>, чтобы запускать приложение на весь экран.
+        </div>
+      </div>
+
+      <button
+        type="button"
+        onClick={handleLogout}
+        className="w-full h-12 rounded-2xl bg-white/[0.06] border border-white/[0.09] text-red-400 font-semibold text-[15px] flex items-center justify-center gap-2 active:bg-white/10 transition-colors"
+      >
+        <LogOut className="w-4 h-4" />
+        Выйти из аккаунта
+      </button>
+    </div>
+  );
+};
