@@ -262,6 +262,15 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     saveLocalCache(get());
     get()._scheduleSync();
 
+    // Background prefetch of next track in queue so track transitions feel instant
+    const idx = nextQueue.findIndex((t) => t.id === track.id);
+    if (idx !== -1 && idx + 1 < nextQueue.length) {
+      const nextItem = nextQueue[idx + 1];
+      if (nextItem.status === 'ready' && nextItem.track_hash !== 'preview') {
+        api.prefetchTrack(nextItem.id).catch(() => {});
+      }
+    }
+
     if (!track.dominant_color && track.cover_url) {
       extractDominantColorFromImage(track.cover_url).then((hex) => {
         if (hex && get().currentTrack?.id === track.id) {
@@ -487,18 +496,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       const server = await api.getPlayerState();
       if (server.current_track_id) {
         const track = await api.getTrack(server.current_track_id);
-        const queueTracks: Track[] = [];
-        for (const tid of server.queue.slice(0, 30)) {
-          try {
-            if (tid === track.id) {
-              queueTracks.push(track);
-            } else {
-              queueTracks.push(await api.getTrack(tid));
-            }
-          } catch {
-            // skip missing track
-          }
-        }
+        // Parallel queue hydration instead of sequential awaits
+        const ids = server.queue.slice(0, 30);
+        const settled = await Promise.allSettled(
+          ids.map((tid) => (tid === track.id ? Promise.resolve(track) : api.getTrack(tid)))
+        );
+        const queueTracks: Track[] = settled
+          .filter((r): r is PromiseFulfilledResult<Track> => r.status === 'fulfilled')
+          .map((r) => r.value);
         set({
           currentTrack: track,
           queue: queueTracks.length > 0 ? queueTracks : [track],
