@@ -1,10 +1,10 @@
 services:
   - type: web
-    name: fartsounds-api
+    name: fartsounds
     runtime: docker
-    dockerfilePath: ./backend/Dockerfile
-    dockerContext: ./backend
-    plan: starter
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    plan: free
     healthCheckPath: /api/health
     envVars:
       - key: APP_NAME
@@ -25,14 +25,3 @@ services:
         value: "false"
       - key: CORS_ORIGINS
         value: "*"
-    disk:
-      name: fartsounds-storage
-      mountPath: /storage
-      sizeGB: 5
-
-  - type: web
-    name: fartsounds-web
-    runtime: docker
-    dockerfilePath: ./web/Dockerfile
-    dockerContext: ./web
-    plan: starter
