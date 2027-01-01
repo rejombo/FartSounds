@@ -17,6 +17,7 @@ export const App: React.FC = () => {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
   const isLoading = useAuthStore((s) => s.isLoading);
   const hydrateFromServer = usePlayerStore((s) => s.hydrateFromServer);
+  const hydrateOfflineIds = usePlayerStore((s) => s.hydrateOfflineIds);
   const resetOnLogout = usePlayerStore((s) => s.resetOnLogout);
 
   const [activeTab, setActiveTab] = useState<TabKey>('library');
@@ -33,9 +34,10 @@ export const App: React.FC = () => {
 
   useEffect(() => {
     if (isAuthenticated) {
+      hydrateOfflineIds();
       hydrateFromServer();
     }
-  }, [isAuthenticated, hydrateFromServer]);
+  }, [isAuthenticated, hydrateFromServer, hydrateOfflineIds]);
 
   if (isLoading) {
     return (
