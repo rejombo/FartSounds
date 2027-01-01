@@ -11,6 +11,7 @@ from app.core.config import get_settings
 from app.core.database import get_db
 from app.core.deps import get_current_user_for_stream
 from app.models.entities import Track, User
+from app.services import telegram_service
 from app.services.storage import storage_service
 
 router = APIRouter(prefix="/api/stream", tags=["stream"])
@@ -80,6 +81,10 @@ async def stream_track(
         )
 
     abs_path = storage_service.get_audio_abs_path(track.audio_path)
+    if not abs_path.is_file() and track.telegram_file_id:
+        # Auto-restore permanently backed-up audio from Telegram into local disk cache
+        await telegram_service.download_file_from_telegram(track.telegram_file_id, abs_path)
+
     if not abs_path.is_file():
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND,
