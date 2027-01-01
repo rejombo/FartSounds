@@ -10,7 +10,6 @@ import type { SearchResultItem } from '../types';
 export const SearchPage: React.FC = () => {
   const qc = useQueryClient();
   const playTrack = usePlayerStore((s) => s.playTrack);
-  const playPreview = usePlayerStore((s) => s.playPreview);
   const showToast = usePlayerStore((s) => s.showToast);
 
   const [input, setInput] = useState('');
@@ -82,30 +81,23 @@ export const SearchPage: React.FC = () => {
   });
 
   const handleQuickListen = async (item: SearchResultItem) => {
+    // Only play full ready tracks — 30-second previews are temporarily disabled
     if (item.existing_track_id && item.stream_url) {
       try {
         const track = await api.getTrack(item.existing_track_id);
         playTrack(track);
         return;
       } catch {
-        // fallback to preview
+        // ignore and show hint below
       }
     }
-    if (item.preview_url) {
-      playPreview({
-        title: item.title,
-        artist: item.artist,
-        album: item.album,
-        cover_url: item.cover_url,
-        preview_url: item.preview_url,
-        duration_sec: 30,
-      });
-    } else {
-      showToast('Предпрослушивание недоступно');
-    }
+    showToast('Нажмите «+», чтобы добавить полную версию трека');
   };
 
-  const results = searchQuery.data?.items || [];
+  // Temporarily exclude 30-second snippet entries from search results
+  const results = (searchQuery.data?.items || []).filter(
+    (item) => item.duration_sec === 0 || item.duration_sec > 35
+  );
 
   return (
     <div className="h-full flex flex-col max-w-2xl mx-auto">
@@ -113,7 +105,9 @@ export const SearchPage: React.FC = () => {
         className="px-4 pb-3 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
-        <h1 className="text-[30px] font-bold tracking-[-0.03em] text-white mb-3">Поиск</h1>
+        <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white mb-3">
+          Поиск <span className="text-white/45 font-medium text-[18px]">(для Вани)</span>
+        </h1>
         <div className="relative">
           <Search className="w-[18px] h-[18px] text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
