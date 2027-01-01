@@ -18,6 +18,7 @@ from app.schemas.dto import (
 )
 from app.services.audio_worker import process_track_job
 from app.services.genius_client import fetch_lyrics_for_track
+from app.services.lrclib_client import fetch_lyrics_lrclib
 from app.services.track_matching import compute_track_hash
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
@@ -363,7 +364,9 @@ async def get_lyrics(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Трек не найден")
 
     if not track.lyrics_text:
-        fetched = await fetch_lyrics_for_track(track.artist, track.title, track.genius_id)
+        fetched = await fetch_lyrics_lrclib(track.artist, track.title, track.duration_sec)
+        if not fetched:
+            fetched = await fetch_lyrics_for_track(track.artist, track.title, track.genius_id)
         if fetched:
             track.lyrics_text = fetched
             await db.commit()
