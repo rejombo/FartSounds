@@ -1,7 +1,7 @@
 import React from 'react';
-import { Library, Search, User, type LucideIcon } from 'lucide-react';
+import { Library, User, type LucideIcon } from 'lucide-react';
 
-export type TabKey = 'library' | 'search' | 'profile';
+export type TabKey = 'library' | 'profile';
 
 interface TabBarProps {
   active: TabKey;
@@ -10,7 +10,6 @@ interface TabBarProps {
 
 const TABS: { key: TabKey; label: string; Icon: LucideIcon }[] = [
   { key: 'library', label: 'Медиатека', Icon: Library },
-  { key: 'search', label: 'Поиск', Icon: Search },
   { key: 'profile', label: 'Профиль', Icon: User },
 ];
 
@@ -20,7 +19,7 @@ export const TabBar: React.FC<TabBarProps> = ({ active, onChange }) => {
       className="fixed bottom-0 left-0 right-0 z-40 glass-bar border-t border-white/[0.09] no-select"
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      <div className="max-w-lg mx-auto grid grid-cols-3 h-[62px]">
+      <div className="max-w-lg mx-auto grid grid-cols-2 h-[62px]">
         {TABS.map(({ key, label, Icon }) => {
           const isActive = active === key;
           return (
