@@ -86,7 +86,7 @@ export const AuthPage: React.FC = () => {
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Логин"
               required
-              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[15px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
             />
             <input
               type="password"
@@ -95,7 +95,7 @@ export const AuthPage: React.FC = () => {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Пароль"
               required
-              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[15px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
             />
             {mode === 'register' && (
               <input
@@ -105,7 +105,7 @@ export const AuthPage: React.FC = () => {
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="Инвайт-код"
                 required
-                className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[15px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+                className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
               />
             )}
 
