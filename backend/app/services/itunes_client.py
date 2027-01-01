@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 from typing import Optional
@@ -17,26 +18,22 @@ def upgrade_itunes_artwork(url: Optional[str], size: int = 600) -> Optional[str]
     return re.sub(r"/\d+x\d+bb(\.\w+)$", f"/{size}x{size}bb\\1", url)
 
 
-async def search_itunes(query: str, limit: Optional[int] = None) -> list[dict]:
-    settings = get_settings()
-    if not query or not query.strip():
-        return []
-
+async def _fetch_itunes_country(
+    client: httpx.AsyncClient, query: str, country: str, limit: int
+) -> list[dict]:
     params = {
-        "term": query.strip(),
+        "term": query,
         "entity": "song",
         "media": "music",
-        "country": settings.ITUNES_COUNTRY,
-        "limit": limit or settings.ITUNES_LIMIT,
+        "country": country,
+        "limit": limit,
     }
-
     try:
-        async with httpx.AsyncClient(timeout=8.0) as client:
-            resp = await client.get(ITUNES_SEARCH_URL, params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        resp = await client.get(ITUNES_SEARCH_URL, params=params)
+        resp.raise_for_status()
+        data = resp.json()
     except Exception as exc:
-        logger.warning("iTunes search failed: %s", exc)
+        logger.warning("iTunes search (%s) failed: %s", country, exc)
         return []
 
     results: list[dict] = []
@@ -63,3 +60,26 @@ async def search_itunes(query: str, limit: Optional[int] = None) -> list[dict]:
             }
         )
     return results
+
+
+async def search_itunes(query: str, limit: Optional[int] = None) -> list[dict]:
+    settings = get_settings()
+    q = (query or "").strip()
+    if not q:
+        return []
+
+    per_region_limit = max(limit or settings.ITUNES_LIMIT, 35)
+    countries = [settings.ITUNES_COUNTRY.upper()]
+    for fallback in ("RU", "US"):
+        if fallback not in countries:
+            countries.append(fallback)
+
+    async with httpx.AsyncClient(timeout=5.5) as client:
+        batches = await asyncio.gather(
+            *[_fetch_itunes_country(client, q, c, per_region_limit) for c in countries]
+        )
+
+    merged: list[dict] = []
+    for batch in batches:
+        merged.extend(batch)
+    return merged
