@@ -208,4 +208,20 @@ export const api = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
+
+  // Telegram
+  getTelegramStatus: () =>
+    request<{
+      configured: boolean;
+      bot_username: string | null;
+      linked: boolean;
+      telegram_username: string | null;
+      link_url: string | null;
+    }>('/api/telegram/status'),
+  createTelegramLinkCode: () =>
+    request<{ code: string; link_url: string | null }>('/api/telegram/link-code', {
+      method: 'POST',
+    }),
+  unlinkTelegram: () =>
+    request<void>('/api/telegram/unlink', { method: 'DELETE' }),
 };
