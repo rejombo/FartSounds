@@ -1,0 +1,28 @@
+# Secrets & env
+.env
+backend/.env
+web/.env.local
+
+# Databases & audio storage
+*.db
+*.db-journal
+*.sqlite*
+storage/
+backend/storage/
+
+# Dependencies & builds
+node_modules/
+web/node_modules/
+web/dist/
+.venv/
+backend/.venv/
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
