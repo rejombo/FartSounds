@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: fartsounds
+      POSTGRES_USER: fartsounds
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-fartsounds_secret}
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U fartsounds -d fartsounds"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://fartsounds:${POSTGRES_PASSWORD:-fartsounds_secret}@postgres:5432/fartsounds
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /storage
+      USE_X_ACCEL_REDIRECT: "true"
+      X_ACCEL_PREFIX: /_protected_audio
+    volumes:
+      - audio_storage:/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    expose:
+      - "8000"
+
+  worker:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    command: ["arq", "app.services.audio_worker.WorkerSettings"]
+    env_file:
+      - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://fartsounds:${POSTGRES_PASSWORD:-fartsounds_secret}@postgres:5432/fartsounds
+      REDIS_URL: redis://redis:6379/0
+      STORAGE_PATH: /storage
+      USE_ARQ_WORKER: "true"
+    volumes:
+      - audio_storage:/storage
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+
+  web:
+    build:
+      context: ./web
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    volumes:
+      - audio_storage:/storage:ro
+    depends_on:
+      - backend
+
+volumes:
+  postgres_data:
+  redis_data:
+  audio_storage:
