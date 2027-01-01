@@ -13,7 +13,8 @@ from sqlalchemy import select
 
 from app.core.config import get_settings
 from app.core.database import AsyncSessionLocal
-from app.models.entities import Track, TrackJob
+from app.models.entities import Track, TrackJob, User
+from app.services import telegram_service
 from app.services.genius_client import fetch_lyrics_for_track
 from app.services.storage import storage_service
 from app.services.track_matching import is_clean_version_match, score_candidate
@@ -289,6 +290,47 @@ async def process_track_job(track_id: str, job_id: str) -> None:
         dominant_color = await _extract_dominant_color(cover_url) if cover_bytes else None
         file_size = storage_service.get_file_size(filename)
 
+        # Send track to requesting user's Telegram DM (and/or storage archive chat) for permanent backup
+        tg_file_id: Optional[str] = None
+        tg_chat_id: Optional[str] = None
+        tg_message_id: Optional[int] = None
+        if telegram_service.is_configured():
+            target_chat_id: Optional[str] = None
+            async with AsyncSessionLocal() as db:
+                job_row = (await db.execute(select(TrackJob).where(TrackJob.id == job_id))).scalar_one_or_none()
+                if job_row:
+                    user_row = (await db.execute(select(User).where(User.id == job_row.user_id))).scalar_one_or_none()
+                    if user_row and user_row.telegram_chat_id:
+                        target_chat_id = user_row.telegram_chat_id
+
+            if not target_chat_id:
+                env_chat = get_settings().TELEGRAM_STORAGE_CHAT_ID.strip()
+                target_chat_id = env_chat or None
+
+            if target_chat_id:
+                sent = await telegram_service.send_audio_to_chat(
+                    chat_id=target_chat_id,
+                    audio_path=dest_path,
+                    title=title,
+                    artist=artist,
+                    duration_sec=duration_sec,
+                    cover_bytes=cover_bytes,
+                )
+                if sent:
+                    tg_file_id, tg_message_id = sent
+                    tg_chat_id = target_chat_id
+
+                # Also mirror to central storage chat if configured and different from user DM
+                archive_chat = get_settings().TELEGRAM_STORAGE_CHAT_ID.strip()
+                if archive_chat and archive_chat != target_chat_id and tg_file_id:
+                    await telegram_service.resend_audio_by_file_id(
+                        chat_id=archive_chat,
+                        file_id=tg_file_id,
+                        title=title,
+                        artist=artist,
+                        duration_sec=duration_sec,
+                    )
+
         async with AsyncSessionLocal() as db:
             track = (await db.execute(select(Track).where(Track.id == track_id))).scalar_one_or_none()
             if track:
@@ -297,6 +339,10 @@ async def process_track_job(track_id: str, job_id: str) -> None:
                 track.status = "ready"
                 if dominant_color and not track.dominant_color:
                     track.dominant_color = dominant_color
+                if tg_file_id:
+                    track.telegram_file_id = tg_file_id
+                    track.telegram_chat_id = tg_chat_id
+                    track.telegram_message_id = tg_message_id
                 await db.commit()
 
         await _update_job(job_id, "ready", 100, None)
