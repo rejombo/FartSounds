@@ -3,7 +3,7 @@ import re
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException, Request, Response, status
-from fastapi.responses import StreamingResponse
+from fastapi.responses import RedirectResponse, StreamingResponse
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -61,6 +61,11 @@ async def stream_track(
         )
 
     settings = get_settings()
+    if settings.STORAGE_BACKEND == "s3":
+        presigned = storage_service.get_s3_presigned_url(f"audio/{track.audio_path}")
+        if presigned:
+            return RedirectResponse(url=presigned, status_code=307)
+
     if settings.USE_X_ACCEL_REDIRECT:
         accel_path = storage_service.get_x_accel_path(track.audio_path)
         media_type = _guess_media_type(Path(track.audio_path))
