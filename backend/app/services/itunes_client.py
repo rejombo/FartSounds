@@ -6,13 +6,15 @@ from typing import Optional
 import httpx
 
 from app.core.config import get_settings
+from app.services.http_client import get_http_client
 
 logger = logging.getLogger(__name__)
 
 ITUNES_SEARCH_URL = "https://itunes.apple.com/search"
 
 
-def upgrade_itunes_artwork(url: Optional[str], size: int = 600) -> Optional[str]:
+def upgrade_itunes_artwork(url: Optional[str], size: int = 300) -> Optional[str]:
+    """Use crisp medium artwork (300x300bb) for fast list rendering."""
     if not url:
         return None
     return re.sub(r"/\d+x\d+bb(\.\w+)$", f"/{size}x{size}bb\\1", url)
@@ -45,7 +47,7 @@ async def _fetch_itunes_country(
         duration_ms = item.get("trackTimeMillis") or 0
         duration_sec = int(round(duration_ms / 1000)) if duration_ms else 0
         raw_cover = item.get("artworkUrl100") or item.get("artworkUrl60")
-        cover_url = upgrade_itunes_artwork(raw_cover, size=600)
+        cover_url = upgrade_itunes_artwork(raw_cover, size=300)
 
         results.append(
             {
@@ -74,10 +76,10 @@ async def search_itunes(query: str, limit: Optional[int] = None) -> list[dict]:
         if fallback not in countries:
             countries.append(fallback)
 
-    async with httpx.AsyncClient(timeout=5.5) as client:
-        batches = await asyncio.gather(
-            *[_fetch_itunes_country(client, q, c, per_region_limit) for c in countries]
-        )
+    client = get_http_client()
+    batches = await asyncio.gather(
+        *[_fetch_itunes_country(client, q, c, per_region_limit) for c in countries]
+    )
 
     merged: list[dict] = []
     for batch in batches:
