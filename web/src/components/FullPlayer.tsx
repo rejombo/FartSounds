@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'framer-motion';
 import {
+  CheckCircle2,
   ChevronDown,
+  Download,
   GripVertical,
   Heart,
   ListMusic,
@@ -49,6 +51,9 @@ export const FullPlayer: React.FC = () => {
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue);
   const updateTrackLikeLocal = usePlayerStore((s) => s.updateTrackLikeLocal);
   const showToast = usePlayerStore((s) => s.showToast);
+  const offlineIds = usePlayerStore((s) => s.offlineIds);
+  const downloadingIds = usePlayerStore((s) => s.downloadingIds);
+  const toggleOfflineTrack = usePlayerStore((s) => s.toggleOfflineTrack);
 
   const [panelMode, setPanelMode] = useState<PanelMode>('player');
   const [lyrics, setLyrics] = useState<string | null>(null);
@@ -360,7 +365,7 @@ export const FullPlayer: React.FC = () => {
 
             {/* Bottom Mode Switcher */}
             {!isPreview && (
-              <div className="w-full flex items-center justify-center gap-8 pt-4 shrink-0">
+              <div className="w-full flex items-center justify-center gap-4 pt-4 shrink-0">
                 <button
                   type="button"
                   onClick={() => setPanelMode((m) => (m === 'lyrics' ? 'player' : 'lyrics'))}
@@ -372,6 +377,24 @@ export const FullPlayer: React.FC = () => {
                 >
                   <Quote className="w-[18px] h-[18px]" />
                   <span>Текст</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => toggleOfflineTrack(currentTrack)}
+                  className={`min-w-[48px] min-h-[44px] px-3 rounded-full flex items-center gap-2 text-[13px] font-medium transition-colors ${
+                    offlineIds[currentTrack.id]
+                      ? 'bg-emerald-500/15 text-emerald-400'
+                      : 'text-white/55 active:bg-white/10'
+                  }`}
+                >
+                  {downloadingIds[currentTrack.id] ? (
+                    <Loader2 className="w-[18px] h-[18px] animate-spin text-[#ff375f]" />
+                  ) : offlineIds[currentTrack.id] ? (
+                    <CheckCircle2 className="w-[18px] h-[18px]" />
+                  ) : (
+                    <Download className="w-[18px] h-[18px]" />
+                  )}
+                  <span>{offlineIds[currentTrack.id] ? 'Офлайн' : 'Сохранить'}</span>
                 </button>
                 <button
                   type="button"
