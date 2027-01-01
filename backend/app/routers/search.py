@@ -1,4 +1,6 @@
 import asyncio
+from collections import OrderedDict
+import logging
 import time
 
 from fastapi import APIRouter, Depends, Query
@@ -15,11 +17,12 @@ from app.services.itunes_client import search_itunes
 from app.services.track_matching import compute_track_hash, normalize_text
 
 router = APIRouter(prefix="/api/search", tags=["search"])
+logger = logging.getLogger("fartsounds.perf")
 
-# Fast in-memory TTL cache for raw aggregated search results
-_SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
-_CACHE_TTL_SEC = 300.0
-_CACHE_MAX_ENTRIES = 250
+# In-memory LRU cache for search results (25 minutes TTL, max 500 entries)
+_SEARCH_CACHE: OrderedDict[str, tuple[float, list[dict]]] = OrderedDict()
+_CACHE_TTL_SEC = 25 * 60.0
+_CACHE_MAX_ENTRIES = 500
 
 
 def _cache_get(key: str) -> list[dict] | None:
@@ -30,14 +33,15 @@ def _cache_get(key: str) -> list[dict] | None:
     if time.monotonic() - ts > _CACHE_TTL_SEC:
         _SEARCH_CACHE.pop(key, None)
         return None
+    _SEARCH_CACHE.move_to_end(key)
     return [dict(item) for item in data]
 
 
 def _cache_set(key: str, data: list[dict]) -> None:
-    if len(_SEARCH_CACHE) >= _CACHE_MAX_ENTRIES:
-        oldest_key = min(_SEARCH_CACHE, key=lambda k: _SEARCH_CACHE[k][0])
-        _SEARCH_CACHE.pop(oldest_key, None)
     _SEARCH_CACHE[key] = (time.monotonic(), [dict(item) for item in data])
+    _SEARCH_CACHE.move_to_end(key)
+    while len(_SEARCH_CACHE) > _CACHE_MAX_ENTRIES:
+        _SEARCH_CACHE.popitem(last=False)
 
 
 def _relevance_score(query: str, item: dict) -> float:
@@ -49,7 +53,6 @@ def _relevance_score(query: str, item: dict) -> float:
         return 0.0
 
     score = 0.0
-    # Exact / prefix matches on title and artist
     if nt == nq or na == nq:
         score += 100.0
     elif nt.startswith(nq) or na.startswith(nq):
@@ -61,13 +64,11 @@ def _relevance_score(query: str, item: dict) -> float:
     elif nq in combined:
         score += 30.0
 
-    # Token overlap
     q_tokens = [tok for tok in nq.split() if tok]
     if q_tokens:
         hits = sum(1 for tok in q_tokens if tok in combined)
         score += (hits / len(q_tokens)) * 35.0
 
-    # Metadata completeness quality bonus
     if item.get("cover_url"):
         score += 8.0
     if item.get("duration_sec", 0) > 30:
@@ -102,14 +103,12 @@ def _merge_and_rank(
         if not existing:
             merged_map[key] = dict(item)
             return
-        # Enrich existing entry with any missing higher-quality fields
         for field in ("album", "cover_url", "itunes_id", "genius_id", "preview_url"):
             if not existing.get(field) and item.get(field):
                 existing[field] = item[field]
         if (existing.get("duration_sec") or 0) <= 0 and (item.get("duration_sec") or 0) > 0:
             existing["duration_sec"] = item["duration_sec"]
 
-    # Prefer iTunes (highest-res canonical album metadata), then Deezer, then Genius
     for item in itunes_items:
         upsert(item)
     for item in deezer_items:
@@ -128,22 +127,23 @@ async def search_tracks(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
+    t0 = time.perf_counter()
     query = q.strip()
     if not query:
         return SearchResponse(query="", items=[])
 
-    cache_key = normalize_text(query)
-    deduped = _cache_get(cache_key) if cache_key else None
+    cache_key = query.lower()
+    deduped = _cache_get(cache_key)
+    cache_hit = deduped is not None
 
     if deduped is None:
-        # Query iTunes (RU + US), Deezer (key-free), and Genius (if token set) concurrently
         itunes_items, deezer_items, genius_items = await asyncio.gather(
             search_itunes(query, limit=40),
             search_deezer(query, limit=40),
             search_genius(query, limit=15),
         )
         deduped = _merge_and_rank(query, itunes_items, deezer_items, genius_items)
-        if cache_key and deduped:
+        if deduped:
             _cache_set(cache_key, deduped)
 
     # Compute hashes and reconcile against DB
@@ -172,7 +172,6 @@ async def search_tracks(
 
     by_itunes_id = {t.itunes_id: t for t in existing_tracks.values() if t.itunes_id}
 
-    # Load user's library track IDs
     lib_ids = set(
         (
             await db.execute(
@@ -212,4 +211,7 @@ async def search_tracks(
             )
         )
 
+    elapsed_ms = (time.perf_counter() - t0) * 1000.0
+    label = "SEARCH HIT" if cache_hit else "SEARCH MISS"
+    logger.info("%s q=%r items=%d %.1fms", label, query, len(output), elapsed_ms)
     return SearchResponse(query=query, items=output)
