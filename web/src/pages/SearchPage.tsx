@@ -20,13 +20,13 @@ export const SearchPage: React.FC = () => {
   useEffect(() => {
     const timer = window.setTimeout(() => {
       setDebouncedQuery(input.trim());
-    }, 450);
+    }, 220);
     return () => window.clearTimeout(timer);
   }, [input]);
 
   const searchQuery = useQuery({
     queryKey: ['search', debouncedQuery],
-    queryFn: () => api.search(debouncedQuery),
+    queryFn: ({ signal }) => api.search(debouncedQuery, signal),
     enabled: debouncedQuery.length >= 2,
     staleTime: 60_000,
   });
