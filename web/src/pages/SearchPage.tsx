@@ -39,7 +39,7 @@ export const SearchPage: React.FC = () => {
       const active = jobs.some(
         (j) => j.status === 'queued' || j.status === 'matching' || j.status === 'processing'
       );
-      return active ? 2000 : false;
+      return active ? 1500 : false;
     },
   });
 
@@ -123,7 +123,7 @@ export const SearchPage: React.FC = () => {
             placeholder="Артист или название трека"
             autoComplete="off"
             autoCorrect="off"
-            className="w-full h-12 pl-11 pr-10 rounded-2xl bg-white/[0.07] border border-white/[0.09] text-[15.5px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#ff375f]"
+            className="w-full h-12 pl-11 pr-10 rounded-2xl bg-white/[0.07] border border-white/[0.09] text-[16px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#ff375f]"
           />
           {input && (
             <button
