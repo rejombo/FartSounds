@@ -16,6 +16,7 @@ from app.schemas.dto import (
     TrackLyricsOut,
     TrackOut,
 )
+from app.services import telegram_service
 from app.services.audio_worker import process_track_job
 from app.services.genius_client import fetch_lyrics_for_track
 from app.services.lrclib_client import fetch_lyrics_lrclib
@@ -217,6 +218,16 @@ async def add_track(
         await db.commit()
         await db.refresh(track)
         await db.refresh(lib)
+        # Instantly forward to user's Telegram DM if linked and backed up in Telegram
+        if current_user.telegram_chat_id and track.telegram_file_id:
+            background_tasks.add_task(
+                telegram_service.resend_audio_by_file_id,
+                current_user.telegram_chat_id,
+                track.telegram_file_id,
+                track.title,
+                track.artist,
+                track.duration_sec,
+            )
         return AddTrackResponse(state="added", track=serialize_track(track, lib))
 
     # Avoid duplicate active jobs for this track/user
