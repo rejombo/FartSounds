@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 from app.core.config import get_settings
 from app.core.database import init_db
 from app.routers import auth, player_state, playlists, search, stream, telegram, tracks
+from app.services.http_client import close_http_client
 
 settings = get_settings()
 
@@ -17,6 +18,7 @@ settings = get_settings()
 async def lifespan(app: FastAPI):
     await init_db()
     yield
+    await close_http_client()
 
 
 app = FastAPI(
