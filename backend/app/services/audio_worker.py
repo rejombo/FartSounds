@@ -284,8 +284,12 @@ async def process_track_job(track_id: str, job_id: str) -> None:
 
         await _update_job(job_id, "processing", 85, None)
 
-        # Optional S3 upload
-        storage_service.upload_to_s3_if_enabled(dest_path, f"audio/{filename}")
+        # Upload to global Cloudflare R2 cache (tracks/{id}_{quality}.{ext}) if configured
+        r2_key = storage_service.build_r2_track_key(track_id, ext=dest_path.suffix)
+        if storage_service.is_r2_enabled():
+            await asyncio.to_thread(storage_service.upload_to_r2, dest_path, r2_key, False)
+        else:
+            await asyncio.to_thread(storage_service.enforce_local_lru)
 
         dominant_color = await _extract_dominant_color(cover_url) if cover_bytes else None
         file_size = storage_service.get_file_size(filename)
