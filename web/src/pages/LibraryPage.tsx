@@ -35,7 +35,7 @@ export const LibraryPage: React.FC = () => {
       const hasPending = data?.some(
         (t) => t.status === 'queued' || t.status === 'matching' || t.status === 'processing'
       );
-      return hasPending ? 2500 : false;
+      return hasPending ? 1500 : false;
     },
   });
 
@@ -232,7 +232,7 @@ export const LibraryPage: React.FC = () => {
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
               placeholder="Фильтр по медиатеке"
-              className="w-full h-10 pl-10 pr-9 rounded-xl bg-white/[0.06] border border-white/[0.08] text-[14.5px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/25"
+              className="w-full h-10 pl-10 pr-9 rounded-xl bg-white/[0.06] border border-white/[0.08] text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/25"
             />
             {localQuery && (
               <button
@@ -317,7 +317,7 @@ export const LibraryPage: React.FC = () => {
                 ? 'Пока нет любимых треков'
                 : filter === 'recent'
                 ? 'История прослушиваний пуста'
-                : 'Добавьте первые треки через «Поиск» или «Общий»'}
+                : 'Добавьте первые треки через «Поиск»'}
             </p>
           </div>
         ) : (
