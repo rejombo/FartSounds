@@ -1,6 +1,18 @@
 import React, { useEffect, useState } from 'react';
-import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Disc3, HardDrive, Heart, ListMusic, LogOut, Play, Smartphone, Trash2 } from 'lucide-react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  CheckCircle2,
+  Disc3,
+  ExternalLink,
+  HardDrive,
+  Heart,
+  ListMusic,
+  LogOut,
+  Play,
+  Send,
+  Smartphone,
+  Trash2,
+} from 'lucide-react';
 import { api } from '../lib/api';
 import { formatBytes, getOfflineStats } from '../lib/offlineCache';
 import { useAuthStore } from '../store/authStore';
@@ -12,12 +24,44 @@ export const ProfilePage: React.FC = () => {
   const logout = useAuthStore((s) => s.logout);
   const resetOnLogout = usePlayerStore((s) => s.resetOnLogout);
   const clearOfflineCache = usePlayerStore((s) => s.clearOfflineCache);
+  const showToast = usePlayerStore((s) => s.showToast);
   const offlineIds = usePlayerStore((s) => s.offlineIds);
   const [offlineStats, setOfflineStats] = useState({ count: 0, totalBytes: 0 });
 
   useEffect(() => {
     getOfflineStats().then(setOfflineStats);
   }, [offlineIds]);
+
+  const tgQuery = useQuery({
+    queryKey: ['telegram-status'],
+    queryFn: api.getTelegramStatus,
+    refetchInterval: (q) => (q.state.data && !q.state.data.linked && q.state.data.link_url ? 4000 : false),
+  });
+
+  const linkTgMutation = useMutation({
+    mutationFn: api.createTelegramLinkCode,
+    onSuccess: (res) => {
+      qc.invalidateQueries({ queryKey: ['telegram-status'] });
+      if (res.link_url) {
+        window.open(res.link_url, '_blank', 'noopener,noreferrer');
+      } else {
+        showToast('Бот пока не настроен');
+      }
+    },
+    onError: (err) => {
+      showToast(err instanceof Error ? err.message : 'Не удалось создать ссылку');
+    },
+  });
+
+  const unlinkTgMutation = useMutation({
+    mutationFn: api.unlinkTelegram,
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['telegram-status'] });
+      showToast('Telegram отвязан');
+    },
+  });
+
+  const tg = tgQuery.data;
 
   const statsQuery = useQuery({
     queryKey: ['profile-stats'],
@@ -82,6 +126,55 @@ export const ProfilePage: React.FC = () => {
           </div>
           <div className="text-[12.5px] text-white/50">Прослушиваний</div>
         </div>
+      </div>
+
+      {/* Telegram Storage & DM Delivery Card */}
+      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 mb-5">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex items-start gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-sky-500/15 flex items-center justify-center shrink-0">
+              <Send className="w-5 h-5 text-sky-400" />
+            </div>
+            <div className="min-w-0">
+              <div className="text-[14.5px] font-semibold text-white flex items-center gap-1.5">
+                Telegram-хранилище
+                {tg?.linked && <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />}
+              </div>
+              <div className="text-[12.5px] text-white/50 mt-0.5 leading-snug">
+                {tg?.linked
+                  ? `Подключён${tg.telegram_username ? ` (@${tg.telegram_username})` : ''} — треки приходят в ЛС`
+                  : tg?.configured
+                  ? 'Привяжи бота — все треки будут сохраняться и приходить в ЛС с обложкой'
+                  : 'Бот ещё не подключён на сервере'}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {tg?.configured && (
+          <div className="mt-3 flex gap-2">
+            {tg.linked ? (
+              <button
+                type="button"
+                onClick={() => unlinkTgMutation.mutate()}
+                disabled={unlinkTgMutation.isPending}
+                className="h-10 px-4 rounded-xl bg-white/[0.07] text-white/75 text-[13px] font-medium active:bg-white/15"
+              >
+                Отвязать
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => linkTgMutation.mutate()}
+                disabled={linkTgMutation.isPending}
+                className="h-10 px-4 rounded-xl bg-sky-500 text-white text-[13.5px] font-semibold flex items-center gap-1.5 active:bg-sky-500/80"
+              >
+                <ExternalLink className="w-4 h-4" />
+                Привязать Telegram
+              </button>
+            )}
+          </div>
+        )}
       </div>
 
       {/* Offline Storage Card */}
