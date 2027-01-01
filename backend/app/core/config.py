@@ -51,8 +51,9 @@ class Settings(BaseSettings):
 
     # Audio pipeline
     AUDIO_FORMAT: str = "m4a"
-    AUDIO_BITRATE: str = "192k"
-    FFMPEG_LOUDNORM: bool = True
+    AUDIO_BITRATE: str = "160k"
+    # Disabled by default for fast downloads on low-CPU servers; enable via env if needed
+    FFMPEG_LOUDNORM: bool = False
     DURATION_TOLERANCE_SEC: int = 7
 
     @property
