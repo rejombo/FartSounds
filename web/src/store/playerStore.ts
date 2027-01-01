@@ -7,6 +7,13 @@ import {
   updateMediaSessionPlaybackState,
   updateMediaSessionPosition,
 } from '../lib/mediaSession';
+import {
+  clearAllOfflineTracks,
+  getOfflineTrackBlob,
+  listOfflineTrackIds,
+  removeOfflineTrack,
+  saveTrackOffline,
+} from '../lib/offlineCache';
 import type { RepeatMode, Track } from '../types';
 
 const LOCAL_CACHE_KEY = 'fs_player_cache_v1';
@@ -15,6 +22,14 @@ let audioEl: HTMLAudioElement | null = null;
 let audioUnlocked = false;
 let syncTimer: number | null = null;
 let recordedPlayTrackId: string | null = null;
+let activeObjectUrl: string | null = null;
+
+function revokeActiveObjectUrl() {
+  if (activeObjectUrl) {
+    URL.revokeObjectURL(activeObjectUrl);
+    activeObjectUrl = null;
+  }
+}
 
 function ensureAudioElement(store: () => PlayerState): HTMLAudioElement {
   if (!audioEl) {
@@ -114,10 +129,15 @@ interface PlayerState {
   isShuffled: boolean;
   ambientColor: string;
   toast: ToastMessage | null;
+  offlineIds: Record<string, boolean>;
+  downloadingIds: Record<string, boolean>;
   _pendingSeekSec: number | null;
 
   unlockAudio: () => void;
   playTrack: (track: Track, contextQueue?: Track[]) => void;
+  hydrateOfflineIds: () => Promise<void>;
+  toggleOfflineTrack: (track: Track) => Promise<void>;
+  clearOfflineCache: () => Promise<void>;
   playPreview: (item: {
     title: string;
     artist: string;
@@ -181,6 +201,8 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   isShuffled: false,
   ambientColor: '#2a1f45',
   toast: null,
+  offlineIds: {},
+  downloadingIds: {},
   _pendingSeekSec: null,
 
   unlockAudio: () => {
@@ -215,11 +237,26 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       _pendingSeekSec: null,
     });
 
-    el.src = buildStreamUrl(track.id);
-    el.volume = get().volume;
-    el.play().catch(() => {
-      get()._setIsPlaying(false);
-    });
+    revokeActiveObjectUrl();
+    const isSavedOffline = Boolean(get().offlineIds[track.id]);
+    const playFromSource = async () => {
+      if (isSavedOffline) {
+        const blob = await getOfflineTrackBlob(track.id);
+        if (blob) {
+          activeObjectUrl = URL.createObjectURL(blob);
+          el.src = activeObjectUrl;
+          el.volume = get().volume;
+          el.play().catch(() => get()._setIsPlaying(false));
+          return;
+        }
+      }
+      el.src = buildStreamUrl(track.id);
+      el.volume = get().volume;
+      el.play().catch(() => {
+        get()._setIsPlaying(false);
+      });
+    };
+    void playFromSource();
 
     updateMediaSessionMetadata(track);
     saveLocalCache(get());
@@ -488,6 +525,51 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
         set({ toast: null });
       }
     }, 2800);
+  },
+
+  hydrateOfflineIds: async () => {
+    const ids = await listOfflineTrackIds();
+    const map: Record<string, boolean> = {};
+    for (const id of ids) map[id] = true;
+    set({ offlineIds: map });
+  },
+
+  toggleOfflineTrack: async (track) => {
+    if (track.status !== 'ready') {
+      get().showToast('Трек ещё не готов к сохранению');
+      return;
+    }
+    const { offlineIds, downloadingIds } = get();
+    if (downloadingIds[track.id]) return;
+
+    if (offlineIds[track.id]) {
+      await removeOfflineTrack(track.id);
+      const next = { ...get().offlineIds };
+      delete next[track.id];
+      set({ offlineIds: next });
+      get().showToast('Удалено из офлайн-памяти');
+      return;
+    }
+
+    set({ downloadingIds: { ...get().downloadingIds, [track.id]: true } });
+    try {
+      await saveTrackOffline(track.id, buildStreamUrl(track.id));
+      set({ offlineIds: { ...get().offlineIds, [track.id]: true } });
+      get().showToast('Сохранено офлайн на устройство');
+    } catch {
+      get().showToast('Не удалось сохранить офлайн');
+    } finally {
+      const nextDl = { ...get().downloadingIds };
+      delete nextDl[track.id];
+      set({ downloadingIds: nextDl });
+    }
+  },
+
+  clearOfflineCache: async () => {
+    await clearAllOfflineTracks();
+    revokeActiveObjectUrl();
+    set({ offlineIds: {} });
+    get().showToast('Офлайн-кэш очищен');
   },
 
   clearToast: () => set({ toast: null }),
