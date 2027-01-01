@@ -86,14 +86,19 @@ def _match_and_download_sync(
         "no_warnings": True,
         "extract_flat": True,
         "skip_download": True,
+        "socket_timeout": 8,
     }
     dl_opts = {
         "quiet": True,
         "no_warnings": True,
-        "format": "bestaudio/best",
+        # Prefer native iOS-compatible m4a/mp3 so ffmpeg can stream-copy in <0.5s
+        "format": "bestaudio[ext=m4a]/bestaudio[ext=mp3]/bestaudio/best",
         "outtmpl": os.path.join(output_dir, "raw.%(ext)s"),
         "noplaylist": True,
-        "retries": 2,
+        "retries": 1,
+        "fragment_retries": 1,
+        "socket_timeout": 12,
+        "concurrent_fragment_downloads": 4,
     }
 
     for search_spec in search_targets:
@@ -167,13 +172,27 @@ def _normalize_with_ffmpeg_sync(
 
     cmd = [ffmpeg_bin, "-y", "-i", str(input_path), "-vn"]
 
-    if settings.FFMPEG_LOUDNORM:
-        cmd.extend(["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"])
+    input_ext = input_path.suffix.lower()
+    target_ext = f".{settings.AUDIO_FORMAT.lower().lstrip('.')}"
+    can_stream_copy = (
+        not settings.FFMPEG_LOUDNORM
+        and (
+            (input_ext in (".m4a", ".mp4", ".aac") and target_ext == ".m4a")
+            or (input_ext == ".mp3" and target_ext == ".mp3")
+        )
+    )
 
-    if settings.AUDIO_FORMAT.lower() == "mp3":
-        cmd.extend(["-c:a", "libmp3lame", "-b:a", settings.AUDIO_BITRATE])
+    if can_stream_copy:
+        cmd.extend(["-c:a", "copy"])
+        if target_ext == ".m4a":
+            cmd.extend(["-movflags", "+faststart"])
     else:
-        cmd.extend(["-c:a", "aac", "-b:a", settings.AUDIO_BITRATE, "-movflags", "+faststart"])
+        if settings.FFMPEG_LOUDNORM:
+            cmd.extend(["-af", "loudnorm=I=-14:TP=-1.5:LRA=11"])
+        if target_ext == ".mp3":
+            cmd.extend(["-c:a", "libmp3lame", "-b:a", settings.AUDIO_BITRATE])
+        else:
+            cmd.extend(["-c:a", "aac", "-b:a", settings.AUDIO_BITRATE, "-movflags", "+faststart"])
 
     cmd.extend(["-metadata", f"title={title}", "-metadata", f"artist={artist}"])
     if album:
@@ -267,8 +286,7 @@ async def process_track_job(track_id: str, job_id: str) -> None:
         # Optional S3 upload
         storage_service.upload_to_s3_if_enabled(dest_path, f"audio/{filename}")
 
-        dominant_color = await _extract_dominant_color(cover_url)
-        lyrics_text = await fetch_lyrics_for_track(artist, title, genius_id)
+        dominant_color = await _extract_dominant_color(cover_url) if cover_bytes else None
         file_size = storage_service.get_file_size(filename)
 
         async with AsyncSessionLocal() as db:
@@ -279,8 +297,6 @@ async def process_track_job(track_id: str, job_id: str) -> None:
                 track.status = "ready"
                 if dominant_color and not track.dominant_color:
                     track.dominant_color = dominant_color
-                if lyrics_text and not track.lyrics_text:
-                    track.lyrics_text = lyrics_text
                 await db.commit()
 
         await _update_job(job_id, "ready", 100, None)
