@@ -33,6 +33,9 @@ class User(Base):
     username: Mapped[str] = mapped_column(String(64), unique=True, index=True, nullable=False)
     password_hash: Mapped[str] = mapped_column(String(255), nullable=False)
     role: Mapped[str] = mapped_column(String(32), default="user", nullable=False)
+    telegram_chat_id: Mapped[Optional[str]] = mapped_column(String(64), unique=True, index=True, nullable=True)
+    telegram_username: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    telegram_link_code: Mapped[Optional[str]] = mapped_column(String(64), unique=True, index=True, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=_utcnow, nullable=False)
 
     library_items: Mapped[list["UserLibrary"]] = relationship(
@@ -63,6 +66,9 @@ class Track(Base):
     cover_url: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
     dominant_color: Mapped[Optional[str]] = mapped_column(String(32), nullable=True)
     audio_path: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    telegram_file_id: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
+    telegram_chat_id: Mapped[Optional[str]] = mapped_column(String(64), nullable=True)
+    telegram_message_id: Mapped[Optional[int]] = mapped_column(Integer, nullable=True)
     itunes_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
     genius_id: Mapped[Optional[str]] = mapped_column(String(64), index=True, nullable=True)
     lyrics_text: Mapped[Optional[str]] = mapped_column(Text, nullable=True)
