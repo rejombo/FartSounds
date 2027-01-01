@@ -59,5 +59,28 @@ class StorageService:
         except Exception:
             return None
 
+    def get_s3_presigned_url(self, key: str, expires_in: int = 3600) -> Optional[str]:
+        if self.settings.STORAGE_BACKEND != "s3":
+            return None
+        if not self.settings.S3_BUCKET or not self.settings.S3_ACCESS_KEY_ID:
+            return None
+        try:
+            import boto3
+
+            s3 = boto3.client(
+                "s3",
+                endpoint_url=self.settings.S3_ENDPOINT_URL or None,
+                aws_access_key_id=self.settings.S3_ACCESS_KEY_ID,
+                aws_secret_access_key=self.settings.S3_SECRET_ACCESS_KEY,
+                region_name=self.settings.S3_REGION or "auto",
+            )
+            return s3.generate_presigned_url(
+                "get_object",
+                Params={"Bucket": self.settings.S3_BUCKET, "Key": key},
+                ExpiresIn=expires_in,
+            )
+        except Exception:
+            return None
+
 
 storage_service = StorageService()
