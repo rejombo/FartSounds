@@ -1,4 +1,5 @@
 import asyncio
+import time
 
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
@@ -8,15 +9,117 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.entities import Track, User, UserLibrary
 from app.schemas.dto import SearchResponse, SearchResultItem
+from app.services.deezer_client import search_deezer
 from app.services.genius_client import search_genius
 from app.services.itunes_client import search_itunes
-from app.services.track_matching import (
-    compute_track_hash,
-    dedupe_search_items,
-    normalize_text,
-)
+from app.services.track_matching import compute_track_hash, normalize_text
 
 router = APIRouter(prefix="/api/search", tags=["search"])
+
+# Fast in-memory TTL cache for raw aggregated search results
+_SEARCH_CACHE: dict[str, tuple[float, list[dict]]] = {}
+_CACHE_TTL_SEC = 300.0
+_CACHE_MAX_ENTRIES = 250
+
+
+def _cache_get(key: str) -> list[dict] | None:
+    entry = _SEARCH_CACHE.get(key)
+    if not entry:
+        return None
+    ts, data = entry
+    if time.monotonic() - ts > _CACHE_TTL_SEC:
+        _SEARCH_CACHE.pop(key, None)
+        return None
+    return [dict(item) for item in data]
+
+
+def _cache_set(key: str, data: list[dict]) -> None:
+    if len(_SEARCH_CACHE) >= _CACHE_MAX_ENTRIES:
+        oldest_key = min(_SEARCH_CACHE, key=lambda k: _SEARCH_CACHE[k][0])
+        _SEARCH_CACHE.pop(oldest_key, None)
+    _SEARCH_CACHE[key] = (time.monotonic(), [dict(item) for item in data])
+
+
+def _relevance_score(query: str, item: dict) -> float:
+    nq = normalize_text(query)
+    nt = normalize_text(item.get("title", ""))
+    na = normalize_text(item.get("artist", ""))
+    combined = f"{na} {nt}".strip()
+    if not nq:
+        return 0.0
+
+    score = 0.0
+    # Exact / prefix matches on title and artist
+    if nt == nq or na == nq:
+        score += 100.0
+    elif nt.startswith(nq) or na.startswith(nq):
+        score += 65.0
+    elif nq in nt:
+        score += 45.0
+    elif nq in na:
+        score += 40.0
+    elif nq in combined:
+        score += 30.0
+
+    # Token overlap
+    q_tokens = [tok for tok in nq.split() if tok]
+    if q_tokens:
+        hits = sum(1 for tok in q_tokens if tok in combined)
+        score += (hits / len(q_tokens)) * 35.0
+
+    # Metadata completeness quality bonus
+    if item.get("cover_url"):
+        score += 8.0
+    if item.get("duration_sec", 0) > 30:
+        score += 6.0
+    if item.get("album"):
+        score += 5.0
+    if item.get("preview_url"):
+        score += 5.0
+    if item.get("itunes_id"):
+        score += 4.0
+    if item.get("genius_id"):
+        score += 3.0
+
+    return score
+
+
+def _merge_and_rank(
+    query: str,
+    itunes_items: list[dict],
+    deezer_items: list[dict],
+    genius_items: list[dict],
+) -> list[dict]:
+    merged_map: dict[tuple[str, str], dict] = {}
+
+    def upsert(item: dict) -> None:
+        na = normalize_text(item.get("artist", ""))
+        nt = normalize_text(item.get("title", ""))
+        if not na or not nt:
+            return
+        key = (na, nt)
+        existing = merged_map.get(key)
+        if not existing:
+            merged_map[key] = dict(item)
+            return
+        # Enrich existing entry with any missing higher-quality fields
+        for field in ("album", "cover_url", "itunes_id", "genius_id", "preview_url"):
+            if not existing.get(field) and item.get(field):
+                existing[field] = item[field]
+        if (existing.get("duration_sec") or 0) <= 0 and (item.get("duration_sec") or 0) > 0:
+            existing["duration_sec"] = item["duration_sec"]
+
+    # Prefer iTunes (highest-res canonical album metadata), then Deezer, then Genius
+    for item in itunes_items:
+        upsert(item)
+    for item in deezer_items:
+        upsert(item)
+    for item in genius_items:
+        upsert(item)
+
+    ranked = list(merged_map.values())
+    ranked.sort(key=lambda it: _relevance_score(query, it), reverse=True)
+    return ranked[:50]
 
 
 @router.get("", response_model=SearchResponse)
@@ -29,29 +132,19 @@ async def search_tracks(
     if not query:
         return SearchResponse(query="", items=[])
 
-    # Query iTunes (primary) and Genius (secondary/enrichment) concurrently
-    itunes_items, genius_items = await asyncio.gather(
-        search_itunes(query),
-        search_genius(query),
-    )
+    cache_key = normalize_text(query)
+    deduped = _cache_get(cache_key) if cache_key else None
 
-    # Enrich iTunes items with Genius metadata when matched
-    genius_by_key = {
-        (normalize_text(g["artist"]), normalize_text(g["title"])): g for g in genius_items
-    }
-    combined: list[dict] = []
-    for item in itunes_items:
-        key = (normalize_text(item["artist"]), normalize_text(item["title"]))
-        match = genius_by_key.get(key)
-        if match:
-            item["genius_id"] = match.get("genius_id")
-            if not item.get("cover_url") and match.get("cover_url"):
-                item["cover_url"] = match["cover_url"]
-        combined.append(item)
-
-    # Append unique Genius-only hits
-    combined.extend(genius_items)
-    deduped = dedupe_search_items(combined)
+    if deduped is None:
+        # Query iTunes (RU + US), Deezer (key-free), and Genius (if token set) concurrently
+        itunes_items, deezer_items, genius_items = await asyncio.gather(
+            search_itunes(query, limit=40),
+            search_deezer(query, limit=40),
+            search_genius(query, limit=15),
+        )
+        deduped = _merge_and_rank(query, itunes_items, deezer_items, genius_items)
+        if cache_key and deduped:
+            _cache_set(cache_key, deduped)
 
     # Compute hashes and reconcile against DB
     hashes = []
@@ -68,7 +161,6 @@ async def search_tracks(
         for t in rows:
             existing_tracks[t.track_hash] = t
 
-    # Also match by iTunes ID or exact normalized (artist, title) for tracks with duration=0
     itunes_ids = [i["itunes_id"] for i in deduped if i.get("itunes_id")]
     if itunes_ids:
         rows = (
@@ -90,7 +182,7 @@ async def search_tracks(
     )
 
     output: list[SearchResultItem] = []
-    for item in deduped[:25]:
+    for item in deduped:
         track = existing_tracks.get(item["track_hash"])
         if not track and item.get("itunes_id"):
             track = by_itunes_id.get(item["itunes_id"])
