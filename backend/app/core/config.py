@@ -46,6 +46,12 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "fartsounds"
     S3_REGION: str = "auto"
 
+    # Telegram Bot storage & DM delivery
+    TELEGRAM_BOT_TOKEN: str = ""
+    TELEGRAM_BOT_USERNAME: str = ""
+    TELEGRAM_STORAGE_CHAT_ID: str = ""
+    TELEGRAM_WEBHOOK_SECRET: str = ""
+
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:8080,http://127.0.0.1:5173"
 
