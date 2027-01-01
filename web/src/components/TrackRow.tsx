@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   Check,
+  CheckCircle2,
+  Download,
   Heart,
   ListPlus,
   Loader2,
@@ -38,6 +40,9 @@ export const TrackRow: React.FC<TrackRowProps> = ({
   const currentTrack = usePlayerStore((s) => s.currentTrack);
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const addToQueue = usePlayerStore((s) => s.addToQueue);
+  const isOffline = usePlayerStore((s) => Boolean(s.offlineIds[track.id]));
+  const isDownloadingOffline = usePlayerStore((s) => Boolean(s.downloadingIds[track.id]));
+  const toggleOfflineTrack = usePlayerStore((s) => s.toggleOfflineTrack);
   const [swiped, setSwiped] = useState(false);
 
   const isCurrent = currentTrack?.id === track.id;
@@ -146,6 +151,9 @@ export const TrackRow: React.FC<TrackRowProps> = ({
             {track.title}
           </div>
           <div className="text-[13px] text-white/55 truncate mt-0.5 flex items-center gap-1.5">
+            {isOffline && (
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+            )}
             <span className="truncate">
               {track.artist}
               {track.album ? ` • ${track.album}` : ''}
@@ -179,6 +187,23 @@ export const TrackRow: React.FC<TrackRowProps> = ({
               aria-label={track.in_library ? 'В медиатеке' : 'Добавить'}
             >
               {track.in_library ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
+            </button>
+          )}
+
+          {track.status === 'ready' && !showLibraryAction && (
+            <button
+              type="button"
+              onClick={() => toggleOfflineTrack(track)}
+              className="min-w-[40px] min-h-[44px] rounded-full flex items-center justify-center active:bg-white/10 transition-colors"
+              aria-label={isOffline ? 'Удалить из офлайн' : 'Сохранить офлайн'}
+            >
+              {isDownloadingOffline ? (
+                <Loader2 className="w-[17px] h-[17px] text-[#ff375f] animate-spin" />
+              ) : isOffline ? (
+                <CheckCircle2 className="w-[17px] h-[17px] text-emerald-400" />
+              ) : (
+                <Download className="w-[17px] h-[17px] text-white/40" />
+              )}
             </button>
           )}
 
