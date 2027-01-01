@@ -6,9 +6,10 @@ from sqlalchemy.pool import NullPool
 from app.core.config import get_settings
 
 settings = get_settings()
+db_url = settings.async_database_url
 
 engine_kwargs: dict = {"echo": settings.DEBUG, "future": True}
-if settings.DATABASE_URL.startswith("sqlite"):
+if db_url.startswith("sqlite"):
     engine_kwargs["connect_args"] = {"check_same_thread": False}
     engine_kwargs["poolclass"] = NullPool
 else:
@@ -16,7 +17,7 @@ else:
     engine_kwargs["pool_size"] = 10
     engine_kwargs["max_overflow"] = 20
 
-engine = create_async_engine(settings.DATABASE_URL, **engine_kwargs)
+engine = create_async_engine(db_url, **engine_kwargs)
 
 AsyncSessionLocal = async_sessionmaker(
     bind=engine,
