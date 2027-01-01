@@ -1,7 +1,10 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.database import init_db
@@ -43,3 +46,22 @@ app.include_router(stream.router)
 @app.get("/api/health", tags=["system"])
 async def health():
     return {"status": "ok", "app": settings.APP_NAME}
+
+
+# Optional single-container SPA serving (used for 1-service free cloud deploy)
+_STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
+if _STATIC_DIR.is_dir():
+    _assets = _STATIC_DIR / "assets"
+    if _assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=str(_assets)), name="assets")
+    _icons = _STATIC_DIR / "icons"
+    if _icons.is_dir():
+        app.mount("/icons", StaticFiles(directory=str(_icons)), name="icons")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    async def serve_spa(full_path: str):
+        candidate = (_STATIC_DIR / full_path).resolve()
+        if full_path and candidate.is_file() and _STATIC_DIR in candidate.parents:
+            return FileResponse(str(candidate))
+        return FileResponse(str(_STATIC_DIR / "index.html"))
+
