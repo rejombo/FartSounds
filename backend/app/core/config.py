@@ -46,6 +46,16 @@ class Settings(BaseSettings):
     S3_BUCKET: str = "fartsounds"
     S3_REGION: str = "auto"
 
+    # Dedicated Cloudflare R2 global track cache (preferred over S3_* if set)
+    R2_ACCOUNT_ID: str = ""
+    R2_ACCESS_KEY_ID: str = ""
+    R2_SECRET_ACCESS_KEY: str = ""
+    R2_BUCKET_NAME: str = ""
+    R2_PUBLIC_URL: str = ""
+
+    # Local disk LRU cache limit (MB) used when R2 is not configured or as staging
+    LOCAL_CACHE_MAX_MB: int = 1024
+
     # Telegram Bot storage & DM delivery
     TELEGRAM_BOT_TOKEN: str = ""
     TELEGRAM_BOT_USERNAME: str = ""
