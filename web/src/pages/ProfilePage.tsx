@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Disc3, Heart, ListMusic, LogOut, Play, Smartphone } from 'lucide-react';
+import { Disc3, HardDrive, Heart, ListMusic, LogOut, Play, Smartphone, Trash2 } from 'lucide-react';
 import { api } from '../lib/api';
+import { formatBytes, getOfflineStats } from '../lib/offlineCache';
 import { useAuthStore } from '../store/authStore';
 import { usePlayerStore } from '../store/playerStore';
 
@@ -10,6 +11,13 @@ export const ProfilePage: React.FC = () => {
   const user = useAuthStore((s) => s.user);
   const logout = useAuthStore((s) => s.logout);
   const resetOnLogout = usePlayerStore((s) => s.resetOnLogout);
+  const clearOfflineCache = usePlayerStore((s) => s.clearOfflineCache);
+  const offlineIds = usePlayerStore((s) => s.offlineIds);
+  const [offlineStats, setOfflineStats] = useState({ count: 0, totalBytes: 0 });
+
+  useEffect(() => {
+    getOfflineStats().then(setOfflineStats);
+  }, [offlineIds]);
 
   const statsQuery = useQuery({
     queryKey: ['profile-stats'],
@@ -74,6 +82,29 @@ export const ProfilePage: React.FC = () => {
           </div>
           <div className="text-[12.5px] text-white/50">Прослушиваний</div>
         </div>
+      </div>
+
+      {/* Offline Storage Card */}
+      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 flex items-center justify-between gap-3 mb-5">
+        <div className="flex items-center gap-3 min-w-0">
+          <HardDrive className="w-5 h-5 text-emerald-400 shrink-0" />
+          <div className="min-w-0">
+            <div className="text-[14px] font-semibold text-white">Офлайн на устройстве</div>
+            <div className="text-[12.5px] text-white/50">
+              {offlineStats.count} треков • {formatBytes(offlineStats.totalBytes)}
+            </div>
+          </div>
+        </div>
+        {offlineStats.count > 0 && (
+          <button
+            type="button"
+            onClick={() => clearOfflineCache()}
+            className="min-h-[40px] px-3 rounded-xl bg-white/[0.07] text-white/75 text-[12.5px] font-medium flex items-center gap-1.5 active:bg-white/15 shrink-0"
+          >
+            <Trash2 className="w-3.5 h-3.5" />
+            Очистить
+          </button>
+        )}
       </div>
 
       {/* iOS PWA Tip */}
