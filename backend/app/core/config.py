@@ -61,11 +61,23 @@ class Settings(BaseSettings):
 
     @property
     def async_database_url(self) -> str:
+        from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
+
         url = self.DATABASE_URL.strip()
         if url.startswith("postgres://"):
             url = "postgresql+asyncpg://" + url[len("postgres://") :]
         elif url.startswith("postgresql://"):
             url = "postgresql+asyncpg://" + url[len("postgresql://") :]
+
+        # asyncpg does not support libpq query params like sslmode / channel_binding
+        if url.startswith("postgresql+asyncpg://"):
+            parts = urlsplit(url)
+            params = dict(parse_qsl(parts.query, keep_blank_values=True))
+            sslmode = params.pop("sslmode", None)
+            params.pop("channel_binding", None)
+            if sslmode and sslmode != "disable" and "ssl" not in params:
+                params["ssl"] = "require"
+            url = urlunsplit(parts._replace(query=urlencode(params)))
         return url
 
 
