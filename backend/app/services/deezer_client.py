@@ -1,6 +1,6 @@
 import logging
 
-import httpx
+from app.services.http_client import get_http_client
 
 logger = logging.getLogger(__name__)
 
@@ -8,17 +8,17 @@ DEEZER_SEARCH_URL = "https://api.deezer.com/search"
 
 
 async def search_deezer(query: str, limit: int = 40) -> list[dict]:
-    """Fast, key-free metadata search returning high-res covers, durations, and previews."""
+    """Fast, key-free metadata search reusing keep-alive HTTP connection pool."""
     q = (query or "").strip()
     if not q:
         return []
 
     params = {"q": q, "limit": limit}
     try:
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(DEEZER_SEARCH_URL, params=params)
-            resp.raise_for_status()
-            data = resp.json()
+        client = get_http_client()
+        resp = await client.get(DEEZER_SEARCH_URL, params=params)
+        resp.raise_for_status()
+        data = resp.json()
     except Exception as exc:
         logger.warning("Deezer search failed: %s", exc)
         return []
@@ -33,11 +33,11 @@ async def search_deezer(query: str, limit: int = 40) -> list[dict]:
 
         album_obj = item.get("album") or {}
         album = (album_obj.get("title") or "").strip() or None
+        # Medium cover for fast list loading
         cover_url = (
-            album_obj.get("cover_xl")
+            album_obj.get("cover_medium")
             or album_obj.get("cover_big")
-            or album_obj.get("cover_medium")
-            or artist_obj.get("picture_big")
+            or artist_obj.get("picture_medium")
         )
         duration_sec = int(item.get("duration") or 0)
 
