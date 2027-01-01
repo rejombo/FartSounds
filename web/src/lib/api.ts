@@ -132,9 +132,13 @@ export const api = {
   me: () => request<User>('/api/auth/me'),
   stats: () => request<ProfileStats>('/api/auth/stats'),
 
-  // Search
-  search: (q: string) =>
-    request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`),
+  // Search (supports AbortController signal for instant cancellation on new keystrokes)
+  search: (q: string, signal?: AbortSignal) =>
+    request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`, { signal }),
+
+  // Prefetch next track into server/R2 cache
+  prefetchTrack: (trackId: string) =>
+    request<{ queued: boolean }>(`/api/stream/${trackId}/prefetch`, { method: 'POST' }),
 
   // Tracks & Library
   getLibrary: (filter: 'all' | 'liked' | 'recent' = 'all', q?: string) => {
