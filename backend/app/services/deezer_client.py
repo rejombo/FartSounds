@@ -132,3 +132,100 @@ async def fetch_deezer_track_metadata(artist: str, title: str) -> Optional[dict]
     except Exception as exc:
         logger.warning("Deezer track metadata fetch failed: %s", exc)
         return None
+
+
+def _serialize_deezer_track(item: dict, reason: Optional[str] = None) -> Optional[dict]:
+    title = (item.get("title") or "").strip()
+    artist_obj = item.get("artist") or {}
+    artist = (artist_obj.get("name") or "").strip()
+    if not title or not artist:
+        return None
+    album_obj = item.get("album") or {}
+    cover_url = (
+        album_obj.get("cover_medium")
+        or album_obj.get("cover_big")
+        or artist_obj.get("picture_medium")
+    )
+    return {
+        "title": title,
+        "artist": artist,
+        "album": (album_obj.get("title") or "").strip() or None,
+        "duration_sec": int(item.get("duration") or 0),
+        "cover_url": cover_url,
+        "preview_url": item.get("preview") or None,
+        "popularity": int(item.get("rank") or 0),
+        "deezer_id": int(item.get("id") or 0) or None,
+        "reason": reason,
+    }
+
+
+async def fetch_deezer_artist_wave(
+    artist_name: str, reason_prefix: str = "Похоже на", include_related: bool = True
+) -> list[dict]:
+    """Uses Deezer's collaborative artist radio & related-artist graph for recommendations."""
+    q = (artist_name or "").strip()
+    if not q:
+        return []
+    client = get_http_client()
+    headers = {"User-Agent": "FartSounds/1.0"}
+    try:
+        aresp = await client.get(
+            "https://api.deezer.com/search/artist",
+            params={"q": q, "limit": 1},
+            headers=headers,
+        )
+        if aresp.status_code != 200:
+            return []
+        artists = (aresp.json() or {}).get("data") or []
+        if not artists:
+            return []
+        artist_id = artists[0].get("id")
+        canonical_name = (artists[0].get("name") or q).strip()
+        if not artist_id:
+            return []
+
+        items: list[dict] = []
+
+        # 1. Artist Radio (collaborative mix around this artist)
+        rresp = await client.get(
+            f"https://api.deezer.com/artist/{artist_id}/radio",
+            params={"limit": 20},
+            headers=headers,
+        )
+        if rresp.status_code == 200:
+            for raw in (rresp.json() or {}).get("data") or []:
+                parsed = _serialize_deezer_track(raw, reason=f"{reason_prefix} {canonical_name}")
+                if parsed:
+                    items.append(parsed)
+
+        # 2. Related Artists -> Top Tracks (discovers genuinely similar artists)
+        if include_related:
+            rel_resp = await client.get(
+                f"https://api.deezer.com/artist/{artist_id}/related",
+                params={"limit": 5},
+                headers=headers,
+            )
+            if rel_resp.status_code == 200:
+                related = (rel_resp.json() or {}).get("data") or []
+                for rel in related[:3]:
+                    rid = rel.get("id")
+                    rname = (rel.get("name") or "").strip()
+                    if not rid:
+                        continue
+                    top_resp = await client.get(
+                        f"https://api.deezer.com/artist/{rid}/top",
+                        params={"limit": 5},
+                        headers=headers,
+                    )
+                    if top_resp.status_code == 200:
+                        for raw in (top_resp.json() or {}).get("data") or []:
+                            parsed = _serialize_deezer_track(
+                                raw, reason=f"{reason_prefix} {canonical_name}"
+                            )
+                            if parsed:
+                                items.append(parsed)
+
+        return items
+    except Exception as exc:
+        logger.warning("Deezer artist wave failed for %r: %s", artist_name, exc)
+        return []

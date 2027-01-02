@@ -1,8 +1,8 @@
 import React from 'react';
-import { Home, Search, User, type LucideIcon } from 'lucide-react';
+import { Home, Radio, Search, User, type LucideIcon } from 'lucide-react';
 import { useT } from '../lib/i18n';
 
-export type TabKey = 'library' | 'search' | 'profile';
+export type TabKey = 'library' | 'wave' | 'search' | 'profile';
 
 interface TabBarProps {
   active: TabKey;
@@ -13,6 +13,7 @@ export const TabBar: React.FC<TabBarProps> = ({ active, onChange }) => {
   const { t } = useT();
   const tabs: { key: TabKey; label: string; Icon: LucideIcon }[] = [
     { key: 'library', label: t.tabLibrary, Icon: Home },
+    { key: 'wave', label: t.tabWave, Icon: Radio },
     { key: 'search', label: t.tabSearch, Icon: Search },
     { key: 'profile', label: t.tabProfile, Icon: User },
   ];
@@ -22,7 +23,7 @@ export const TabBar: React.FC<TabBarProps> = ({ active, onChange }) => {
       className="fixed bottom-0 left-0 right-0 z-40 spotify-tabbar no-select"
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      <div className="max-w-lg mx-auto grid grid-cols-3 h-16">
+      <div className="max-w-lg mx-auto grid grid-cols-4 h-16">
         {tabs.map(({ key, label, Icon }) => {
           const isActive = active === key;
           return (

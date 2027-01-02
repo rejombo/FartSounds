@@ -9,6 +9,7 @@ import { AuthPage } from './pages/AuthPage';
 import { LibraryPage } from './pages/LibraryPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { SearchPage } from './pages/SearchPage';
+import { WavePage } from './pages/WavePage';
 import { useAuthStore } from './store/authStore';
 import { usePlayerStore } from './store/playerStore';
 
@@ -64,6 +65,7 @@ export const App: React.FC = () => {
 
         <main className="h-[100dvh] w-full">
           {activeTab === 'library' && <LibraryPage />}
+          {activeTab === 'wave' && <WavePage />}
           {activeTab === 'search' && <SearchPage />}
           {activeTab === 'profile' && <ProfilePage />}
         </main>

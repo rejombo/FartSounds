@@ -136,6 +136,35 @@ export const api = {
   search: (q: string, signal?: AbortSignal) =>
     request<SearchResponse>(`/api/search?q=${encodeURIComponent(q)}`, { signal }),
 
+  // My Wave personalized recommendations
+  getWave: (mood: 'all' | 'liked' | 'discover' | 'energy' | 'chill' = 'all', refresh = false) =>
+    request<{
+      mood: string;
+      seed_summary: string;
+      seed_artists: string[];
+      mixes: {
+        id: string;
+        title: string;
+        subtitle: string;
+        seed_artist: string;
+        cover_url: string | null;
+        mood: string;
+      }[];
+      items: {
+        title: string;
+        artist: string;
+        album: string | null;
+        duration_sec: number;
+        cover_url: string | null;
+        preview_url: string | null;
+        track_hash: string;
+        reason: string | null;
+        state: 'in_library' | 'in_shared_catalog' | 'needs_fetch';
+        existing_track_id: string | null;
+        stream_url: string | null;
+      }[];
+    }>(`/api/wave?mood=${mood}${refresh ? '&refresh=1' : ''}`),
+
   // Prefetch next track into server/R2 cache
   prefetchTrack: (trackId: string) =>
     request<{ queued: boolean }>(`/api/stream/${trackId}/prefetch`, { method: 'POST' }),

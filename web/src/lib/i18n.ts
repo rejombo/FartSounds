@@ -7,7 +7,8 @@ const LANG_KEY = 'fs_lang_v1';
 const DICT = {
   ru: {
     tabLibrary: 'Аудиотека',
-    tabSearch: 'Поиск (для Вани)',
+    tabWave: 'Моя волна',
+    tabSearch: 'Поиск',
     tabProfile: 'Профиль',
     liked: 'Любимые',
     playlists: 'Плейлисты',
@@ -50,6 +51,7 @@ const DICT = {
   },
   en: {
     tabLibrary: 'Library',
+    tabWave: 'My Wave',
     tabSearch: 'Search',
     tabProfile: 'Profile',
     liked: 'Liked',
@@ -93,6 +95,7 @@ const DICT = {
   },
   tt: {
     tabLibrary: 'Аудиотека',
+    tabWave: 'Минем дулкын',
     tabSearch: 'Эзләү',
     tabProfile: 'Профиль',
     liked: 'Ошаганнар',
