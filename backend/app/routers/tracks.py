@@ -1,3 +1,4 @@
+import asyncio
 from datetime import datetime, timezone
 import html
 from typing import Literal, Optional
@@ -98,6 +99,32 @@ async def get_library(
         stmt = stmt.order_by(desc(UserLibrary.added_at))
 
     rows = (await db.execute(stmt)).all()
+
+    # Lazy backfill missing cover_url / album for up to 6 existing tracks per library load
+    missing = [track for track, _ in rows if not track.cover_url or not track.album][:6]
+    if missing:
+        async def _enrich_one(tr: Track):
+            try:
+                return tr, await asyncio.wait_for(
+                    fetch_deezer_track_metadata(tr.artist, tr.title), timeout=3.5
+                )
+            except Exception:
+                return tr, None
+
+        enriched = await asyncio.gather(*[_enrich_one(tr) for tr in missing])
+        dirty = False
+        for tr, meta in enriched:
+            if not meta:
+                continue
+            if not tr.cover_url and meta.get("cover_url"):
+                tr.cover_url = meta["cover_url"]
+                dirty = True
+            if not tr.album and meta.get("album"):
+                tr.album = meta["album"]
+                dirty = True
+        if dirty:
+            await db.commit()
+
     return [serialize_track(track, lib) for track, lib in rows]
 
 

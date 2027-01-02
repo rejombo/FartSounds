@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { MotionConfig } from 'framer-motion';
+import { AnimatePresence, MotionConfig } from 'framer-motion';
+import { AppIntro } from './components/AppIntro';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
 import { SpotifySplash } from './components/SpotifySplash';
@@ -23,6 +24,22 @@ export const App: React.FC = () => {
   const resetOnLogout = usePlayerStore((s) => s.resetOnLogout);
 
   const [activeTab, setActiveTab] = useState<TabKey>('library');
+  const [showIntro, setShowIntro] = useState(() => {
+    try {
+      return !sessionStorage.getItem('fs_intro_seen_v1');
+    } catch {
+      return true;
+    }
+  });
+
+  const handleIntroDone = () => {
+    setShowIntro(false);
+    try {
+      sessionStorage.setItem('fs_intro_seen_v1', '1');
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     bootstrap();
@@ -61,6 +78,7 @@ export const App: React.FC = () => {
   return (
     <MotionConfig reducedMotion="user">
       <div className="h-[100dvh] w-full bg-[#121212] relative overflow-hidden">
+        <AnimatePresence>{showIntro && <AppIntro onDone={handleIntroDone} />}</AnimatePresence>
         <Toast />
 
         <main className="h-[100dvh] w-full">

@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Disc3 } from 'lucide-react';
 
 interface ArtworkProps {
@@ -18,6 +18,10 @@ export const Artwork: React.FC<ArtworkProps> = ({
 }) => {
   const [failed, setFailed] = useState(false);
 
+  useEffect(() => {
+    setFailed(false);
+  }, [src]);
+
   if (!src || failed) {
     return (
       <div
@@ -34,6 +38,7 @@ export const Artwork: React.FC<ArtworkProps> = ({
       alt={alt}
       loading="lazy"
       decoding="async"
+      referrerPolicy="no-referrer"
       onError={() => setFailed(true)}
       className={`${sizeClass} ${roundedClass} ${className} shrink-0 object-cover bg-white/5 select-none`}
       draggable={false}
