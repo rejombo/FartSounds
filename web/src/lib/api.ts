@@ -176,9 +176,27 @@ export const api = {
   recordPlay: (trackId: string) =>
     request<void>(`/api/tracks/${trackId}/play`, { method: 'POST' }),
   getLyrics: (trackId: string) =>
-    request<{ track_id: string; title: string; artist: string; lyrics_text: string | null }>(
-      `/api/tracks/${trackId}/lyrics`
-    ),
+    request<{
+      track_id: string;
+      title: string;
+      artist: string;
+      lyrics_text: string | null;
+      synced_lyrics?: string | null;
+    }>(`/api/tracks/${trackId}/lyrics`),
+  getTrackMetadata: (trackId: string) =>
+    request<{
+      track_id: string;
+      album: string | null;
+      release_date: string | null;
+      label: string | null;
+      genres: string[];
+      bpm: number;
+      isrc: string | null;
+      explicit_lyrics: boolean;
+      record_type: string | null;
+      contributors: string[];
+      cover_url: string | null;
+    }>(`/api/tracks/${trackId}/metadata`),
 
   // Playlists
   getPlaylists: () => request<Playlist[]>('/api/playlists'),

@@ -64,6 +64,21 @@ class TrackLyricsOut(BaseModel):
     title: str
     artist: str
     lyrics_text: Optional[str] = None
+    synced_lyrics: Optional[str] = None
+
+
+class TrackMetadataOut(BaseModel):
+    track_id: str
+    album: Optional[str] = None
+    release_date: Optional[str] = None
+    label: Optional[str] = None
+    genres: list[str] = []
+    bpm: int = 0
+    isrc: Optional[str] = None
+    explicit_lyrics: bool = False
+    record_type: Optional[str] = None
+    contributors: list[str] = []
+    cover_url: Optional[str] = None
 
 
 class SearchResultItem(BaseModel):

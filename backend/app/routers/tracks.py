@@ -15,11 +15,13 @@ from app.schemas.dto import (
     AddTrackResponse,
     TrackJobOut,
     TrackLyricsOut,
+    TrackMetadataOut,
     TrackOut,
 )
 from app.services import telegram_service
+from app.services.deezer_client import fetch_deezer_track_metadata
 from app.services.genius_client import fetch_lyrics_for_track
-from app.services.lrclib_client import fetch_lyrics_lrclib
+from app.services.lrclib_client import fetch_lyrics_with_sync_lrclib
 from app.services.track_matching import compute_track_hash
 
 router = APIRouter(prefix="/api/tracks", tags=["tracks"])
@@ -376,17 +378,52 @@ async def get_lyrics(
     if not track:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Трек не найден")
 
-    if not track.lyrics_text:
-        fetched = await fetch_lyrics_lrclib(track.artist, track.title, track.duration_sec)
-        if not fetched:
-            fetched = await fetch_lyrics_for_track(track.artist, track.title, track.genius_id)
-        if fetched:
-            track.lyrics_text = fetched
-            await db.commit()
+    plain, synced = await fetch_lyrics_with_sync_lrclib(
+        track.artist, track.title, track.duration_sec
+    )
+    if not plain and not track.lyrics_text:
+        plain = await fetch_lyrics_for_track(track.artist, track.title, track.genius_id)
+
+    if plain and not track.lyrics_text:
+        track.lyrics_text = plain
+        await db.commit()
 
     return TrackLyricsOut(
         track_id=track.id,
         title=track.title,
         artist=track.artist,
-        lyrics_text=track.lyrics_text,
+        lyrics_text=track.lyrics_text or plain,
+        synced_lyrics=synced,
     )
+
+
+@router.get("/{track_id}/metadata", response_model=TrackMetadataOut)
+async def get_track_metadata(
+    track_id: str,
+    current_user: User = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
+):
+    track = (await db.execute(select(Track).where(Track.id == track_id))).scalar_one_or_none()
+    if not track:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Трек не найден")
+
+    meta = await fetch_deezer_track_metadata(track.artist, track.title)
+    if not meta:
+        return TrackMetadataOut(
+            track_id=track.id,
+            album=track.album,
+            cover_url=track.cover_url,
+        )
+
+    # Persist album/cover if missing on the Track row
+    changed = False
+    if not track.album and meta.get("album"):
+        track.album = meta["album"]
+        changed = True
+    if not track.cover_url and meta.get("cover_url"):
+        track.cover_url = meta["cover_url"]
+        changed = True
+    if changed:
+        await db.commit()
+
+    return TrackMetadataOut(track_id=track.id, **meta)

@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, Reorder, motion } from 'framer-motion';
 import {
   CheckCircle2,
@@ -9,6 +9,7 @@ import {
   Headphones,
   ListMusic,
   Loader2,
+  Maximize2,
   MoreHorizontal,
   Pause,
   Play,
@@ -29,6 +30,47 @@ import { Artwork } from './Artwork';
 import { SpeedSliderSheet } from './SpeedSliderSheet';
 
 type PanelMode = 'player' | 'queue';
+
+interface LrcLine {
+  timeSec: number;
+  text: string;
+}
+
+interface TrackMetadata {
+  album: string | null;
+  release_date: string | null;
+  label: string | null;
+  genres: string[];
+  bpm: number;
+  isrc: string | null;
+  explicit_lyrics: boolean;
+  record_type: string | null;
+  contributors: string[];
+}
+
+function parseLrc(lrc: string): LrcLine[] {
+  const lines: LrcLine[] = [];
+  const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/;
+  for (const raw of lrc.split('\n')) {
+    const match = raw.match(regex);
+    if (!match) continue;
+    const min = parseInt(match[1], 10);
+    const sec = parseInt(match[2], 10);
+    const fracRaw = match[3] || '0';
+    const frac = parseInt(fracRaw.padEnd(3, '0').slice(0, 3), 10) / 1000;
+    const text = match[4].trim();
+    if (!text) continue;
+    lines.push({ timeSec: min * 60 + sec + frac, text });
+  }
+  return lines.sort((a, b) => a.timeSec - b.timeSec);
+}
+
+const RECORD_TYPE_RU: Record<string, string> = {
+  album: 'Альбом',
+  single: 'Сингл',
+  ep: 'EP',
+  compile: 'Сборник',
+};
 
 function useAudioOutputLabel(active: boolean) {
   const [label, setLabel] = useState<string>('Этот телефон');
@@ -105,22 +147,57 @@ export const FullPlayer: React.FC = () => {
   const [panelMode, setPanelMode] = useState<PanelMode>('player');
   const [speedSheetOpen, setSpeedSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [lyricsOpen, setLyricsOpen] = useState(false);
   const [lyrics, setLyrics] = useState<string | null>(null);
+  const [syncedRaw, setSyncedRaw] = useState<string | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
+  const [metadata, setMetadata] = useState<TrackMetadata | null>(null);
 
+  const activeLineRef = useRef<HTMLButtonElement | null>(null);
   const audioOutput = useAudioOutputLabel(isExpanded);
 
   useEffect(() => {
     setLyrics(null);
+    setSyncedRaw(null);
+    setMetadata(null);
     if (isExpanded && currentTrack && !isPreview) {
       setLyricsLoading(true);
       api
         .getLyrics(currentTrack.id)
-        .then((res) => setLyrics(res.lyrics_text))
-        .catch(() => setLyrics(null))
+        .then((res) => {
+          setLyrics(res.lyrics_text);
+          setSyncedRaw(res.synced_lyrics || null);
+        })
+        .catch(() => {
+          setLyrics(null);
+          setSyncedRaw(null);
+        })
         .finally(() => setLyricsLoading(false));
+
+      api
+        .getTrackMetadata(currentTrack.id)
+        .then((res) => setMetadata(res))
+        .catch(() => setMetadata(null));
     }
   }, [isExpanded, currentTrack?.id, isPreview]);
+
+  const syncedLines = useMemo(() => (syncedRaw ? parseLrc(syncedRaw) : []), [syncedRaw]);
+
+  const activeLineIndex = useMemo(() => {
+    if (syncedLines.length === 0) return -1;
+    let idx = -1;
+    for (let i = 0; i < syncedLines.length; i++) {
+      if (currentTime >= syncedLines[i].timeSec) idx = i;
+      else break;
+    }
+    return idx;
+  }, [syncedLines, currentTime]);
+
+  useEffect(() => {
+    if (lyricsOpen && activeLineRef.current) {
+      activeLineRef.current.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+  }, [lyricsOpen, activeLineIndex]);
 
   const handleToggleLike = async () => {
     if (!currentTrack || isPreview) return;
@@ -155,6 +232,26 @@ export const FullPlayer: React.FC = () => {
   const isOffline = currentTrack ? Boolean(offlineIds[currentTrack.id]) : false;
   const isDownloading = currentTrack ? Boolean(downloadingIds[currentTrack.id]) : false;
   const isSpeedModified = Math.abs(playbackRate - 1) > 0.01;
+
+  // Compact preview lines for the card below player
+  const previewLines = useMemo(() => {
+    if (syncedLines.length > 0) {
+      const start = Math.max(0, activeLineIndex);
+      return syncedLines.slice(start, start + 4).map((l, i) => ({
+        text: l.text,
+        active: i === 0 && activeLineIndex >= 0,
+      }));
+    }
+    if (lyrics) {
+      return lyrics
+        .split('\n')
+        .map((l) => l.trim())
+        .filter(Boolean)
+        .slice(0, 4)
+        .map((text) => ({ text, active: false }));
+    }
+    return [];
+  }, [syncedLines, activeLineIndex, lyrics]);
 
   return (
     <AnimatePresence>
@@ -191,7 +288,9 @@ export const FullPlayer: React.FC = () => {
             </button>
 
             <div className="text-[13px] font-semibold text-white truncate max-w-[220px] px-2 text-center">
-              {panelMode === 'queue' ? 'Очередь' : currentTrack.album || 'Сейчас играет'}
+              {panelMode === 'queue'
+                ? 'Очередь'
+                : metadata?.album || currentTrack.album || 'Сейчас играет'}
             </div>
 
             {!isPreview ? (
@@ -209,7 +308,7 @@ export const FullPlayer: React.FC = () => {
           </div>
 
           {panelMode === 'player' ? (
-            <div className="max-w-md w-full mx-auto px-6 pb-[calc(var(--safe-bottom)+32px)]">
+            <div className="max-w-md w-full mx-auto px-6 pb-[calc(var(--safe-bottom)+36px)]">
               {/* First full-height Spotify Now Playing viewport */}
               <div
                 className="flex flex-col justify-between"
@@ -359,9 +458,7 @@ export const FullPlayer: React.FC = () => {
                     <div className="w-full flex items-center justify-between mt-4 pb-3">
                       <button
                         type="button"
-                        onClick={() =>
-                          showToast(`Вывод звука: ${audioOutput.label}`)
-                        }
+                        onClick={() => showToast(`Вывод звука: ${audioOutput.label}`)}
                         className={`flex items-center gap-2 py-1.5 text-[12px] font-medium max-w-[180px] ${
                           audioOutput.isExternal ? 'text-[#1ED760]' : 'text-white/75'
                         }`}
@@ -397,54 +494,149 @@ export const FullPlayer: React.FC = () => {
                 </div>
               </div>
 
-              {/* Scroll-down cards: Lyrics & Metadata scaffold */}
+              {/* Scroll-down cards: Compact Lyrics preview + Rich Track Info */}
               {!isPreview && (
                 <div className="space-y-4 pt-3">
-                  {/* Lyrics card */}
-                  <section className="rounded bg-[#181818]/90 border border-white/[0.08] p-4">
-                    <h3 className="text-[15px] font-semibold text-white mb-3">Текст песни</h3>
-                    {lyricsLoading ? (
-                      <div className="flex items-center justify-center py-8">
-                        <Loader2 className="w-5 h-5 text-[#1ED760] animate-spin" />
+                  {/* Compact Lyrics preview card — tap to open full-screen karaoke lyrics */}
+                  <button
+                    type="button"
+                    onClick={() => setLyricsOpen(true)}
+                    className="w-full text-left rounded p-4 active:opacity-90 transition-opacity"
+                    style={{
+                      background: `linear-gradient(160deg, ${ambientColor} 0%, #1c1c1c 100%)`,
+                      border: '1px solid rgba(255,255,255,0.1)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between mb-3">
+                      <span className="text-[15px] font-semibold text-white">Текст песни</span>
+                      <div className="w-7 h-7 rounded-full bg-black/30 flex items-center justify-center text-white">
+                        <Maximize2 className="w-3.5 h-3.5" strokeWidth={2} />
                       </div>
-                    ) : lyrics ? (
-                      <pre className="whitespace-pre-wrap font-sans text-[16px] leading-[1.6] font-medium text-white/90">
-                        {lyrics}
-                      </pre>
-                    ) : (
-                      <p className="text-[13px] text-[#A1A1A6]">
-                        Текст песни пока недоступен.
-                      </p>
-                    )}
-                  </section>
+                    </div>
 
-                  {/* Metadata scaffold card */}
-                  <section className="rounded bg-[#181818]/90 border border-white/[0.08] p-4">
-                    <h3 className="text-[15px] font-semibold text-white mb-3">Метаданные</h3>
-                    <div className="space-y-2.5 text-[13px]">
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[#A1A1A6]">Исполнитель</span>
-                        <span className="text-[#EDEDED] truncate text-right">
+                    {lyricsLoading ? (
+                      <div className="py-4 flex items-center gap-2 text-white/70 text-[13px]">
+                        <Loader2 className="w-4 h-4 animate-spin" />
+                        <span>Загрузка текста</span>
+                      </div>
+                    ) : previewLines.length > 0 ? (
+                      <div className="space-y-1.5">
+                        {previewLines.map((line, i) => (
+                          <div
+                            key={i}
+                            className={`text-[16px] leading-snug font-semibold truncate ${
+                              line.active ? 'text-white' : 'text-white/70'
+                            }`}
+                          >
+                            {line.text}
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[13px] text-white/65">Текст песни пока недоступен</p>
+                    )}
+                  </button>
+
+                  {/* Rich Track Info card ("Информация о треке") */}
+                  <section className="rounded bg-[#181818] border border-white/[0.08] p-4">
+                    <h3 className="text-[16px] font-semibold text-white mb-3.5">
+                      Информация о треке
+                    </h3>
+                    <div className="space-y-3 text-[13px]">
+                      <div className="flex items-start justify-between gap-4">
+                        <span className="text-[#A1A1A6] shrink-0">Исполнитель</span>
+                        <span className="text-[#EDEDED] text-right font-medium">
                           {currentTrack.artist}
                         </span>
                       </div>
-                      {currentTrack.album && (
-                        <div className="flex items-center justify-between gap-3">
-                          <span className="text-[#A1A1A6]">Альбом</span>
-                          <span className="text-[#EDEDED] truncate text-right">
-                            {currentTrack.album}
+
+                      {(metadata?.album || currentTrack.album) && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Альбом</span>
+                          <span className="text-[#EDEDED] text-right">
+                            {metadata?.album || currentTrack.album}
                           </span>
                         </div>
                       )}
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[#A1A1A6]">Длительность</span>
-                        <span className="text-[#EDEDED] tabular-nums">
+
+                      {metadata?.release_date && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Дата выхода</span>
+                          <span className="text-[#EDEDED] tabular-nums text-right">
+                            {metadata.release_date}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata?.label && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Лейбл</span>
+                          <span className="text-[#EDEDED] text-right">{metadata.label}</span>
+                        </div>
+                      )}
+
+                      {metadata && metadata.genres.length > 0 && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Жанр</span>
+                          <span className="text-[#EDEDED] text-right">
+                            {metadata.genres.join(', ')}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata?.record_type && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Тип релиза</span>
+                          <span className="text-[#EDEDED] text-right">
+                            {RECORD_TYPE_RU[metadata.record_type] || metadata.record_type}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata && metadata.contributors.length > 0 && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Участники</span>
+                          <span className="text-[#EDEDED] text-right">
+                            {metadata.contributors.join(', ')}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata && metadata.bpm > 0 && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Темп</span>
+                          <span className="text-[#EDEDED] tabular-nums text-right">
+                            {metadata.bpm} BPM
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata?.isrc && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">ISRC</span>
+                          <span className="text-[#EDEDED] font-mono text-[12px] text-right">
+                            {metadata.isrc}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata?.explicit_lyrics && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Маркировка</span>
+                          <span className="text-[#EDEDED] text-right">Explicit (18+)</span>
+                        </div>
+                      )}
+
+                      <div className="flex items-start justify-between gap-4 pt-2 border-t border-white/[0.06]">
+                        <span className="text-[#A1A1A6] shrink-0">Длительность</span>
+                        <span className="text-[#EDEDED] tabular-nums text-right">
                           {formatDuration(duration || currentTrack.duration_sec)}
                         </span>
                       </div>
-                      <div className="flex items-center justify-between gap-3">
-                        <span className="text-[#A1A1A6]">Хранилище</span>
-                        <span className="text-[#EDEDED]">
+
+                      <div className="flex items-start justify-between gap-4">
+                        <span className="text-[#A1A1A6] shrink-0">Хранилище</span>
+                        <span className="text-[#EDEDED] text-right">
                           {isOffline ? 'Офлайн на устройстве' : 'Потоково'}
                         </span>
                       </div>
@@ -508,6 +700,118 @@ export const FullPlayer: React.FC = () => {
               )}
             </div>
           )}
+
+          {/* Full-screen expandable Karaoke Lyrics Overlay */}
+          <AnimatePresence>
+            {lyricsOpen && (
+              <motion.div
+                key="karaoke-lyrics"
+                initial={{ y: '100%' }}
+                animate={{ y: 0 }}
+                exit={{ y: '100%' }}
+                transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                className="fixed inset-0 z-[90] flex flex-col"
+                style={{
+                  background: `linear-gradient(180deg, ${ambientColor} 0%, #141414 100%)`,
+                  paddingTop: 'var(--safe-top)',
+                  paddingBottom: 'calc(var(--safe-bottom) + 16px)',
+                }}
+              >
+                {/* Header: title + artist + collapse */}
+                <div className="px-4 py-3 flex items-center justify-between gap-3 shrink-0 max-w-md w-full mx-auto">
+                  <div className="min-w-0">
+                    <div className="text-[16px] font-semibold text-white truncate">
+                      {currentTrack.title}
+                    </div>
+                    <div className="text-[13px] text-white/70 truncate">
+                      {currentTrack.artist}
+                    </div>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setLyricsOpen(false)}
+                    aria-label="Свернуть текст"
+                    className="w-10 h-10 rounded-full bg-black/25 flex items-center justify-center text-white shrink-0 active:bg-black/40"
+                  >
+                    <ChevronDown className="w-6 h-6" strokeWidth={1.8} />
+                  </button>
+                </div>
+
+                {/* Synced Karaoke or Plain Lyrics Body */}
+                <div className="flex-1 overflow-y-auto no-scrollbar px-6 py-4 max-w-md w-full mx-auto">
+                  {lyricsLoading ? (
+                    <div className="flex items-center justify-center py-24">
+                      <Loader2 className="w-7 h-7 text-white animate-spin" />
+                    </div>
+                  ) : syncedLines.length > 0 ? (
+                    <div className="space-y-5 pb-32">
+                      {syncedLines.map((line, i) => {
+                        const isActive = i === activeLineIndex;
+                        const isPast = i < activeLineIndex;
+                        return (
+                          <button
+                            key={`${line.timeSec}-${i}`}
+                            ref={isActive ? activeLineRef : null}
+                            type="button"
+                            onClick={() => seekTo(line.timeSec)}
+                            className={`block w-full text-left text-[24px] leading-[1.3] font-semibold transition-[color,opacity,transform] duration-200 origin-left ${
+                              isActive
+                                ? 'text-white scale-[1.03]'
+                                : isPast
+                                ? 'text-white/55'
+                                : 'text-black/45'
+                            }`}
+                          >
+                            {line.text}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  ) : lyrics ? (
+                    <pre className="whitespace-pre-wrap font-sans text-[22px] leading-[1.55] font-semibold text-white/95 pb-28">
+                      {lyrics}
+                    </pre>
+                  ) : (
+                    <div className="text-center text-white/65 py-24 text-[15px]">
+                      Текст песни пока недоступен
+                    </div>
+                  )}
+                </div>
+
+                {/* Compact bottom mini-controls inside lyrics view */}
+                <div className="px-6 pt-2 max-w-md w-full mx-auto shrink-0">
+                  <input
+                    type="range"
+                    min={0}
+                    max={duration > 0 ? duration : 1}
+                    step={0.1}
+                    value={Math.min(currentTime, duration > 0 ? duration : 1)}
+                    onChange={(e) => seekTo(Number(e.target.value))}
+                    className="fs-slider"
+                    style={{ ['--progress' as string]: `${progressPct}%` }}
+                  />
+                  <div className="flex items-center justify-between -mt-1 mb-2 text-[11px] text-white/75 tabular-nums">
+                    <span>{formatDuration(currentTime)}</span>
+                    <span>-{formatDuration(Math.max(0, duration - currentTime))}</span>
+                  </div>
+                  <div className="flex items-center justify-center">
+                    <button
+                      type="button"
+                      onClick={() => togglePlay()}
+                      className="w-14 h-14 rounded-full bg-white text-[#121212] flex items-center justify-center active:scale-95 transition-transform"
+                      aria-label={isPlaying ? 'Пауза' : 'Играть'}
+                    >
+                      {isPlaying ? (
+                        <Pause className="w-6 h-6 fill-[#121212]" />
+                      ) : (
+                        <Play className="w-6 h-6 fill-[#121212] ml-0.5" />
+                      )}
+                    </button>
+                  </div>
+                </div>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {/* Track Action Menu ("..." button) — no Lyrics item here */}
           <AnimatePresence>
