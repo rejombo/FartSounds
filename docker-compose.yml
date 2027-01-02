@@ -70,6 +70,36 @@ services:
       redis:
         condition: service_healthy
 
+  bgutil-provider:
+    image: brainicism/bgutil-ytdlp-pot-provider
+    restart: unless-stopped
+    ports:
+      - "4416:4416"
+
+  bot:
+    build:
+      context: ./bot
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - .env
+    environment:
+      BOT_TOKEN: ${BOT_TOKEN}
+      TOKEN: ${BOT_TOKEN}
+      DUMP_CHAT_ID: ${DUMP_CHAT_ID}
+      ALLOWED_USERS: ${ALLOWED_USERS}
+      BGUTIL_URL: http://bgutil-provider:4416
+      AUDIO_FORMAT: ${AUDIO_FORMAT:-m4a}
+      AUDIO_CACHE_DB: /app/data/audio_cache.db
+      APP_INGEST_URL: ${APP_INGEST_URL:-http://backend:8000/api/ingest}
+      APP_INGEST_SECRET: ${APP_INGEST_SECRET}
+    volumes:
+      - bot_cookies:/app/cookies
+      - bot_data:/app/data
+    depends_on:
+      - bgutil-provider
+      - backend
+
   web:
     build:
       context: ./web
@@ -86,3 +116,5 @@ volumes:
   postgres_data:
   redis_data:
   audio_storage:
+  bot_cookies:
+  bot_data:
