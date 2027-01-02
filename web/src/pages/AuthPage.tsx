@@ -35,15 +35,15 @@ export const AuthPage: React.FC = () => {
       className="h-full w-full flex flex-col items-center justify-center px-6 relative overflow-hidden"
       style={{
         background:
-          'radial-gradient(110% 70% at 50% 0%, rgba(255,55,95,0.22) 0%, #09090c 60%)',
+          'linear-gradient(180deg, rgba(20,64,36,0.95) 0%, #121212 52%)',
         paddingTop: 'var(--safe-top)',
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#ff375f] to-[#a81d4a] flex items-center justify-center shadow-[0_12px_36px_rgba(255,55,95,0.35)] mb-4">
-            <Disc3 className="w-9 h-9 text-white" strokeWidth={2} />
+          <div className="w-16 h-16 rounded-full bg-[#1ed760] flex items-center justify-center shadow-[0_12px_36px_rgba(30,215,96,0.35)] mb-4">
+            <Disc3 className="w-9 h-9 text-black" strokeWidth={2.2} />
           </div>
           <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white">FartSounds</h1>
           <p className="text-[14px] text-white/50 mt-1">Приватная музыкальная медиатека</p>
@@ -118,7 +118,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-12 rounded-xl bg-[#ff375f] text-white font-semibold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60 mt-2"
+              className="w-full h-12 rounded-full bg-[#1ed760] text-black font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60 mt-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               {mode === 'login' ? 'Войти' : 'Создать аккаунт'}
