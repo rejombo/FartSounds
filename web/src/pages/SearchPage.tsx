@@ -100,24 +100,24 @@ export const SearchPage: React.FC = () => {
   );
 
   return (
-    <div className="h-full flex flex-col max-w-2xl mx-auto">
+    <div className="h-full flex flex-col max-w-2xl mx-auto bg-[#121212]">
       <header
         className="px-4 pb-3 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
         <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white mb-3">
-          Поиск <span className="text-white/45 font-medium text-[18px]">(для Вани)</span>
+          Поиск <span className="text-[#b3b3b3] font-medium text-[17px]">(для Вани)</span>
         </h1>
         <div className="relative">
-          <Search className="w-[18px] h-[18px] text-white/45 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-[18px] h-[18px] text-black absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="search"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Артист или название трека"
+            placeholder="Что хочешь послушать?"
             autoComplete="off"
             autoCorrect="off"
-            className="w-full h-12 pl-11 pr-10 rounded-2xl bg-white/[0.07] border border-white/[0.09] text-[16px] text-white placeholder:text-white/40 focus:outline-none focus:border-[#ff375f]"
+            className="w-full h-12 pl-11 pr-10 rounded-md bg-white text-[16px] font-medium text-black placeholder:text-[#555555] focus:outline-none"
           />
           {input && (
             <button
@@ -229,10 +229,10 @@ export const SearchPage: React.FC = () => {
                     onClick={() => addMutation.mutate(item)}
                     className={`min-w-[44px] min-h-[44px] px-3 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isInLib
-                        ? 'text-emerald-400 bg-emerald-500/10'
+                        ? 'text-[#1ed760] bg-[#1ed760]/12'
                         : isShared
-                        ? 'text-white bg-white/12 active:bg-white/20'
-                        : 'text-white bg-[#ff375f] active:bg-[#ff375f]/80'
+                        ? 'text-white bg-[#282828] active:bg-[#383838]'
+                        : 'text-black bg-[#1ed760] active:scale-95'
                     }`}
                     aria-label={isInLib ? 'В медиатеке' : 'Добавить'}
                   >
