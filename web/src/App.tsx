@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { MotionConfig } from 'framer-motion';
 import { Loader2 } from 'lucide-react';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
@@ -57,19 +58,21 @@ export const App: React.FC = () => {
   }
 
   return (
-    <div className="h-full w-full bg-[#09090c] relative overflow-hidden">
-      <Toast />
+    <MotionConfig reducedMotion="user">
+      <div className="h-[100dvh] w-full bg-[#121212] relative overflow-hidden">
+        <Toast />
 
-      <main className="h-[100dvh] w-full">
-        {activeTab === 'library' && <LibraryPage />}
-        {activeTab === 'search' && <SearchPage />}
-        {activeTab === 'profile' && <ProfilePage />}
-      </main>
+        <main className="h-[100dvh] w-full">
+          {activeTab === 'library' && <LibraryPage />}
+          {activeTab === 'search' && <SearchPage />}
+          {activeTab === 'profile' && <ProfilePage />}
+        </main>
 
-      <MiniPlayer />
-      <TabBar active={activeTab} onChange={setActiveTab} />
-      <FullPlayer />
-    </div>
+        <MiniPlayer />
+        <TabBar active={activeTab} onChange={setActiveTab} />
+        <FullPlayer />
+      </div>
+    </MotionConfig>
   );
 };
 
