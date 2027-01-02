@@ -7,6 +7,7 @@ import { PullToRefresh } from '../components/PullToRefresh';
 import { TrackRow } from '../components/TrackRow';
 import { api } from '../lib/api';
 import { pluralizeTracks } from '../lib/format';
+import { useT } from '../lib/i18n';
 import { usePlayerStore } from '../store/playerStore';
 import type { Playlist, Track } from '../types';
 
@@ -14,6 +15,7 @@ type LibraryFilter = 'all' | 'liked' | 'recent' | 'playlists';
 
 export const LibraryPage: React.FC = () => {
   const qc = useQueryClient();
+  const { t } = useT();
   const playTrack = usePlayerStore((s) => s.playTrack);
   const updateTrackLikeLocal = usePlayerStore((s) => s.updateTrackLikeLocal);
   const showToast = usePlayerStore((s) => s.showToast);
@@ -185,7 +187,7 @@ export const LibraryPage: React.FC = () => {
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
         <div className="flex items-center justify-between mb-3">
-          <h1 className="text-[28px] font-semibold text-[#EDEDED]">Медиатека</h1>
+          <h1 className="text-[28px] font-semibold text-[#EDEDED]">{t.tabLibrary}</h1>
           <div className="flex items-center gap-2">
             {filter !== 'playlists' && filteredTracks.some((t) => t.status === 'ready') && (
               <button
@@ -217,10 +219,10 @@ export const LibraryPage: React.FC = () => {
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {(
             [
-              ['all', 'Все'],
-              ['liked', 'Любимые'],
-              ['recent', 'Недавние'],
-              ['playlists', 'Плейлисты'],
+              ['all', t.filterAll],
+              ['liked', t.liked],
+              ['recent', t.filterRecent],
+              ['playlists', t.playlists],
             ] as [LibraryFilter, string][]
           ).map(([key, label]) => (
             <button
@@ -249,7 +251,7 @@ export const LibraryPage: React.FC = () => {
               <div className="w-12 h-12 bg-[#242424] flex items-center justify-center shrink-0">
                 <Heart className="w-4 h-4 fill-[#1ED760] text-[#1ED760]" />
               </div>
-              <span className="text-[13px] font-medium text-[#EDEDED] truncate">Любимые</span>
+              <span className="text-[13px] font-medium text-[#EDEDED] truncate">{t.liked}</span>
             </button>
             {(libraryQuery.data || []).slice(0, 3).map((t) => (
               <button
@@ -278,7 +280,7 @@ export const LibraryPage: React.FC = () => {
               type="text"
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
-              placeholder="Поиск в медиатеке"
+              placeholder={t.searchInLibrary}
               className="w-full h-10 pl-10 pr-9 rounded bg-[#242424] text-[16px] text-white placeholder:text-[#b3b3b3] focus:outline-none focus:ring-1 focus:ring-white/30"
             />
             {localQuery && (

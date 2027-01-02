@@ -4,11 +4,13 @@ import { Check, Loader2, Play, Plus, Search, X } from 'lucide-react';
 import { Artwork } from '../components/Artwork';
 import { api } from '../lib/api';
 import { formatDuration } from '../lib/format';
+import { useT } from '../lib/i18n';
 import { usePlayerStore } from '../store/playerStore';
 import type { SearchResultItem } from '../types';
 
 export const SearchPage: React.FC = () => {
   const qc = useQueryClient();
+  const { t } = useT();
   const playTrack = usePlayerStore((s) => s.playTrack);
   const showToast = usePlayerStore((s) => s.showToast);
 
@@ -106,7 +108,7 @@ export const SearchPage: React.FC = () => {
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
         <h1 className="text-[28px] font-semibold text-[#EDEDED] mb-3">
-          Поиск <span className="text-[#85858B] font-normal text-[16px]">(для Вани)</span>
+          {t.tabSearch}
         </h1>
         <div className="relative">
           <Search className="w-[18px] h-[18px] text-black absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -114,7 +116,7 @@ export const SearchPage: React.FC = () => {
             type="search"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Что хочешь послушать?"
+            placeholder={t.searchPlaceholder}
             autoComplete="off"
             autoCorrect="off"
             className="w-full h-11 pl-11 pr-10 rounded bg-white text-[16px] font-medium text-black placeholder:text-[#555555] focus:outline-none"
