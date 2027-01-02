@@ -6,7 +6,6 @@ import {
   Download,
   Gauge,
   GripVertical,
-  Headphones,
   ListMusic,
   Loader2,
   MoreHorizontal,
@@ -139,7 +138,7 @@ export const FullPlayer: React.FC = () => {
               setExpanded(false);
             }
           }}
-          className="fixed inset-0 z-[80] flex flex-col no-select overflow-y-auto no-scrollbar"
+          className="fixed inset-0 z-[80] flex flex-col no-select overflow-hidden"
           style={{
             background: `linear-gradient(180deg, ${ambientColor} 0%, ${ambientColor} 45%, #121212 100%)`,
             paddingTop: 'var(--safe-top)',
@@ -322,68 +321,26 @@ export const FullPlayer: React.FC = () => {
                 </button>
               </div>
 
-              {/* Bottom Utility Row (Spotify device left, Share + Queue right) */}
+              {/* Bottom Utility Row — icons only, zero extra captions */}
               {!isPreview && (
-                <div className="shrink-0 w-full flex items-center justify-between mt-4">
+                <div className="shrink-0 w-full flex items-center justify-end gap-5 mt-5 pb-2">
                   <button
                     type="button"
-                    onClick={() => setSpeedSheetOpen(true)}
-                    className={`flex items-center gap-2 py-2 text-[12px] font-medium transition-colors ${
-                      isOffline || isSpeedModified ? 'text-[#1ED760]' : 'text-white/75'
-                    }`}
+                    onClick={handleShareTrack}
+                    className="w-9 h-9 flex items-center justify-center text-white/85 active:text-white"
+                    aria-label="Поделиться"
                   >
-                    <Headphones className="w-4 h-4" strokeWidth={1.8} />
-                    <span>
-                      {isSpeedModified
-                        ? `${playbackRate.toFixed(1)}×`
-                        : isOffline
-                        ? 'Офлайн'
-                        : 'FartSounds'}
-                    </span>
+                    <Share className="w-[18px] h-[18px]" strokeWidth={1.8} />
                   </button>
-
-                  <div className="flex items-center gap-4">
-                    <button
-                      type="button"
-                      onClick={handleShareTrack}
-                      className="w-9 h-9 flex items-center justify-center text-white/80 active:text-white"
-                      aria-label="Поделиться"
-                    >
-                      <Share className="w-[18px] h-[18px]" strokeWidth={1.8} />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setPanelMode('queue')}
-                      className="w-9 h-9 flex items-center justify-center text-white/80 active:text-white"
-                      aria-label="Очередь"
-                    >
-                      <ListMusic className="w-[19px] h-[19px]" strokeWidth={1.8} />
-                    </button>
-                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPanelMode('queue')}
+                    className="w-9 h-9 flex items-center justify-center text-white/85 active:text-white"
+                    aria-label="Очередь"
+                  >
+                    <ListMusic className="w-[19px] h-[19px]" strokeWidth={1.8} />
+                  </button>
                 </div>
-              )}
-
-              {/* Peeking Card below (Spotify "Lyrics" / "About" card) */}
-              {!isPreview && (
-                <button
-                  type="button"
-                  onClick={() => setPanelMode('lyrics')}
-                  className="mt-5 w-full rounded bg-[#181818]/85 border border-white/[0.08] p-4 text-left active:bg-[#242424] transition-colors shrink-0"
-                >
-                  <div className="flex items-center justify-between">
-                    <span className="text-[14px] font-semibold text-white">Текст песни</span>
-                    <Quote className="w-4 h-4 text-white/60" strokeWidth={1.6} />
-                  </div>
-                  {lyrics ? (
-                    <p className="text-[13px] text-white/70 line-clamp-2 mt-2 leading-relaxed">
-                      {lyrics}
-                    </p>
-                  ) : (
-                    <p className="text-[12px] text-white/50 mt-1.5">
-                      Нажмите, чтобы открыть текст трека
-                    </p>
-                  )}
-                </button>
               )}
             </div>
           )}
