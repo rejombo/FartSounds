@@ -1,40 +1,29 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { Pause, Play, RotateCcw, X } from 'lucide-react';
+import { Flag, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { api } from '../lib/api';
 import { getLiveAudioTime, usePlayerStore } from '../store/playerStore';
+import {
+  createInitialPlayerState,
+  GeneratedBundle,
+  generateLevelForTrack,
+  GameMode,
+  LevelObject,
+  PHYSICS,
+  PLAYFIELD_HEIGHT,
+  PLAYER_SIZE,
+  PlayerSimState,
+  SpeedMultiplier,
+  stepPlayer,
+  TILE_SIZE,
+  timeToWorldX,
+  worldXToTime,
+} from '../game/gd';
 
 interface GeometryDashModalProps {
   open: boolean;
   bpm: number;
   onClose: () => void;
-}
-
-type ObstacleKind =
-  | 'spike'
-  | 'double'
-  | 'triple'
-  | 'ceilingSpike'
-  | 'block'
-  | 'pillar'
-  | 'yellowPad'
-  | 'pinkPad'
-  | 'redPad'
-  | 'yellowOrb'
-  | 'greenOrb'
-  | 'redOrb'
-  | 'gravityPortal'
-  | 'shipPortal'
-  | 'cubePortal'
-  | 'gate';
-
-interface Obstacle {
-  beat: number;
-  kind: ObstacleKind;
-  elev?: number; // elevation in playerSize units above active floor
-  gapY?: number; // 0..1 fraction for ship gates
-  gapH?: number; // fraction of playable height
-  used?: boolean;
 }
 
 interface Particle {
@@ -48,150 +37,39 @@ interface Particle {
   color: string;
 }
 
-function hashSeed(str: string): number {
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) {
-    h ^= str.charCodeAt(i);
-    h = Math.imul(h, 16777619);
-  }
-  return h >>> 0;
+interface TrailPoint {
+  x: number;
+  y: number;
 }
 
-function seededRand(seed: number): () => number {
-  let s = seed || 1;
-  return () => {
-    s = (Math.imul(1664525, s) + 1013904223) >>> 0;
-    return s / 4294967296;
-  };
-}
+const MODE_LABEL: Record<GameMode, string> = {
+  cube: 'CUBE',
+  ship: 'SHIP',
+  ball: 'BALL',
+  ufo: 'UFO',
+  wave: 'WAVE',
+};
 
-/**
- * Generates an authentic, varied, challenging Geometry Dash level synced to the song's beats:
- *  - Pads: Yellow (high), Pink (quick hop), Red (mega blast!)
- *  - Orbs: Yellow (mid-air jump), Green (gravity flip!), Red (super mid-air blast!)
- *  - Structures: Single/double/triple spikes, ceiling spikes, stepping blocks, pillars
- *  - Portals: Ship portal, Cube portal, Gravity flip portal
- */
-function buildLevelForTrack(trackId: string, durationSec: number, bpm: number): Obstacle[] {
-  const rand = seededRand(hashSeed(trackId));
-  const totalBeats = Math.max(60, Math.ceil((durationSec || 180) * (bpm / 60)));
-  const obs: Obstacle[] = [];
+const MODE_HINT: Record<GameMode, string> = {
+  cube: 'Тап / Пробел — прыжок и сферы',
+  ship: 'Зажми — набор высоты, отпусти — снижение',
+  ball: 'Тап — смена гравитации пол / потолок',
+  ufo: 'Тап — короткий рывок вверх в воздухе',
+  wave: 'Зажми — вверх по диагонали, отпусти — вниз',
+};
 
-  const shipStart = Math.floor(totalBeats * 0.34);
-  const shipEnd = Math.floor(totalBeats * 0.56);
-  const gravStart = Math.floor(totalBeats * 0.68);
-  const gravEnd = Math.floor(totalBeats * 0.84);
-
-  // Phase 1: Cube Intro (varied pads, orbs, staircases, spikes)
-  let b = 6;
-  while (b < shipStart - 4) {
-    const r = rand();
-    if (r < 0.2) {
-      obs.push({ beat: b, kind: 'spike' });
-      b += rand() < 0.4 ? 3 : 4;
-    } else if (r < 0.36) {
-      obs.push({ beat: b, kind: 'double' });
-      b += 4.5;
-    } else if (r < 0.5) {
-      // Yellow jump pad launching over double/triple spike!
-      obs.push({ beat: b, kind: 'yellowPad' });
-      obs.push({ beat: b + 1.4, kind: 'double' });
-      obs.push({ beat: b + 2.8, kind: 'block', elev: 0.9 });
-      b += 6;
-    } else if (r < 0.64) {
-      // Red mega pad launching over triple spike + pillar!
-      obs.push({ beat: b, kind: 'redPad' });
-      obs.push({ beat: b + 1.4, kind: 'triple' });
-      obs.push({ beat: b + 3.2, kind: 'pillar', elev: 1.5 });
-      b += 6.5;
-    } else if (r < 0.78) {
-      // Mid-air Yellow Orb jump over spikes
-      obs.push({ beat: b, kind: 'spike' });
-      obs.push({ beat: b + 1.3, kind: 'yellowOrb', elev: 1.6 });
-      obs.push({ beat: b + 2.2, kind: 'double' });
-      b += 5.5;
-    } else if (r < 0.9) {
-      // Staircase climb
-      obs.push({ beat: b, kind: 'block', elev: 0 });
-      obs.push({ beat: b + 2, kind: 'pillar', elev: 0 });
-      obs.push({ beat: b + 4, kind: 'pinkPad' });
-      b += 6.5;
-    } else {
-      // Red Orb burst over triple spike
-      obs.push({ beat: b, kind: 'redOrb', elev: 1.4 });
-      obs.push({ beat: b + 1.2, kind: 'triple' });
-      b += 5;
-    }
+function resolveStateAtWorldX(
+  objects: readonly LevelObject[],
+  targetX: number,
+): { mode: GameMode; speed: SpeedMultiplier } {
+  let mode: GameMode = 'cube';
+  let speed: SpeedMultiplier = 1;
+  for (const obj of objects) {
+    if (obj.x > targetX) break;
+    if (obj.type === 'portal_mode' && obj.mode) mode = obj.mode;
+    if (obj.type === 'portal_speed' && obj.speed) speed = obj.speed;
   }
-
-  // Phase 2: Ship Portal & Flying Gate Corridor
-  obs.push({ beat: shipStart, kind: 'shipPortal' });
-  let sb = shipStart + 5;
-  let lastGap = 0.48;
-  while (sb < shipEnd - 4) {
-    const nextGap = Math.max(0.24, Math.min(0.72, lastGap + (rand() - 0.5) * 0.34));
-    obs.push({ beat: sb, kind: 'gate', gapY: nextGap, gapH: 0.31 });
-    lastGap = nextGap;
-    sb += 4.5;
-  }
-  obs.push({ beat: shipEnd, kind: 'cubePortal' });
-
-  // Phase 3: Cube + Green Gravity Orbs
-  let gb = shipEnd + 5;
-  while (gb < gravStart - 3) {
-    const r = rand();
-    if (r < 0.35) {
-      obs.push({ beat: gb, kind: 'double' });
-      gb += 4;
-    } else if (r < 0.65) {
-      obs.push({ beat: gb, kind: 'pinkPad' });
-      obs.push({ beat: gb + 1.4, kind: 'spike' });
-      obs.push({ beat: gb + 2.8, kind: 'yellowOrb', elev: 1.7 });
-      obs.push({ beat: gb + 3.8, kind: 'double' });
-      gb += 7;
-    } else {
-      obs.push({ beat: gb, kind: 'redPad' });
-      obs.push({ beat: gb + 1.5, kind: 'triple' });
-      gb += 5.5;
-    }
-  }
-
-  // Phase 4: Gravity-Flip Tunnel (inverted spikes + green orbs!)
-  obs.push({ beat: gravStart, kind: 'gravityPortal' });
-  let fb = gravStart + 4;
-  while (fb < gravEnd - 3) {
-    obs.push({ beat: fb, kind: 'ceilingSpike' });
-    if (rand() < 0.45) {
-      obs.push({ beat: fb + 2.2, kind: 'greenOrb', elev: 1.7 });
-      obs.push({ beat: fb + 3.6, kind: 'spike' });
-      fb += 6.5;
-    } else {
-      fb += 3.8;
-    }
-  }
-  obs.push({ beat: gravEnd, kind: 'gravityPortal' });
-
-  // Phase 5: Intense Finale Drop
-  let eb = gravEnd + 4;
-  while (eb < totalBeats - 4) {
-    const r = rand();
-    if (r < 0.35) {
-      obs.push({ beat: eb, kind: 'triple' });
-      eb += 4.5;
-    } else if (r < 0.68) {
-      obs.push({ beat: eb, kind: 'redOrb', elev: 1.5 });
-      obs.push({ beat: eb + 1.3, kind: 'double' });
-      obs.push({ beat: eb + 2.9, kind: 'yellowPad' });
-      obs.push({ beat: eb + 4.1, kind: 'triple' });
-      eb += 7;
-    } else {
-      obs.push({ beat: eb, kind: 'pillar', elev: 0 });
-      obs.push({ beat: eb + 2.2, kind: 'double' });
-      eb += 5;
-    }
-  }
-
-  return obs;
+  return { mode, speed };
 }
 
 export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm, onClose }) => {
@@ -204,37 +82,55 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
   const [resolvedBpm, setResolvedBpm] = useState(bpm >= 60 && bpm <= 210 ? bpm : 128);
   const [hasRealBpm, setHasRealBpm] = useState(bpm >= 60 && bpm <= 210);
 
-  // Refs for ZERO-LAG direct DOM HUD updates (never call setState in rAF!)
+  // Zero-lag direct DOM HUD refs (never call setState inside requestAnimationFrame!)
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const pctTextRef = useRef<HTMLSpanElement | null>(null);
   const attemptRef = useRef<HTMLSpanElement | null>(null);
   const bestRef = useRef<HTMLSpanElement | null>(null);
   const modeRef = useRef<HTMLSpanElement | null>(null);
+  const speedRef = useRef<HTMLSpanElement | null>(null);
   const hintRef = useRef<HTMLDivElement | null>(null);
+  const validatorRef = useRef<HTMLSpanElement | null>(null);
 
   const inputRef = useRef({
     holding: false,
     justPressed: false,
-    jumpBufferTimer: 0,
-    coyoteTimer: 0,
   });
 
-  const gameRef = useRef({
-    y: 0, // 0 = floor, playH - size = ceiling
-    vy: 0,
-    angle: 0,
-    onSurface: true,
-    gravDir: 1, // 1 = normal (down), -1 = inverted (up)
-    isShip: false,
+  const bundleRef = useRef<GeneratedBundle | null>(null);
+  const simRef = useRef<{
+    player: PlayerSimState;
+    usedIds: Set<string>;
+    smoothTime: number;
+    accumulator: number;
+    invulnTimer: number;
+    crashTimer: number;
+    flashAlpha: number;
+    attempt: number;
+    bestPct: number;
+    lastCheckpointX: number;
+    particles: Particle[];
+    waveTrail: TrailPoint[];
+    lastDisplayedPct: number;
+    lastDisplayedMode: string;
+    lastDisplayedSpeed: string;
+  }>({
+    player: createInitialPlayerState(0, 'cube', 1),
+    usedIds: new Set<string>(),
     smoothTime: 0,
+    accumulator: 0,
+    invulnTimer: 0,
     crashTimer: 0,
     flashAlpha: 0,
     attempt: 1,
     bestPct: 0,
-    particles: [] as Particle[],
+    lastCheckpointX: 0,
+    particles: [],
+    waveTrail: [],
     lastDisplayedPct: -1,
     lastDisplayedMode: '',
+    lastDisplayedSpeed: '',
   });
 
   useEffect(() => {
@@ -263,10 +159,8 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
   }, [open, currentTrack?.id, bpm]);
 
   const handlePressStart = () => {
-    const inp = inputRef.current;
-    inp.holding = true;
-    inp.justPressed = true;
-    inp.jumpBufferTimer = 0.16;
+    inputRef.current.holding = true;
+    inputRef.current.justPressed = true;
     if (!usePlayerStore.getState().isPlaying) {
       togglePlay(true);
     }
@@ -276,12 +170,46 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     inputRef.current.holding = false;
   };
 
+  const respawnAt = (targetX: number, resetAttemptCount = false) => {
+    const bundle = bundleRef.current;
+    if (!bundle) return;
+    const sim = simRef.current;
+    const { mode, speed } = resolveStateAtWorldX(bundle.level.objects, targetX);
+    const t = Math.max(0, worldXToTime(targetX, bundle.timeline));
+    seekTo(t);
+    sim.smoothTime = t;
+    sim.accumulator = 0;
+    sim.player = createInitialPlayerState(targetX, mode, speed);
+    if (mode === 'ship' || mode === 'ufo' || mode === 'wave') {
+      sim.player.y = PLAYFIELD_HEIGHT * 0.5 - PLAYER_SIZE * 0.5;
+    }
+    sim.usedIds = new Set<string>();
+    for (const o of bundle.level.objects) {
+      if ((o.type === 'portal_mode' || o.type === 'portal_speed') && o.x < targetX) {
+        sim.usedIds.add(o.id);
+      }
+    }
+    sim.crashTimer = 0;
+    sim.invulnTimer = 0.8;
+    sim.waveTrail = [];
+    sim.lastDisplayedMode = '';
+    sim.lastDisplayedSpeed = '';
+    if (resetAttemptCount) {
+      sim.attempt = 1;
+      sim.lastCheckpointX = 0;
+      if (attemptRef.current) attemptRef.current.textContent = '1';
+    }
+    togglePlay(true);
+  };
+
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.code === 'Space' || e.code === 'ArrowUp' || e.code === 'KeyW') {
         e.preventDefault();
         if (!e.repeat) handlePressStart();
+      } else if (e.code === 'KeyR') {
+        respawnAt(simRef.current.lastCheckpointX, false);
       } else if (e.code === 'Escape') {
         onClose();
       }
@@ -299,7 +227,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     };
   }, [open]);
 
-  // Main silky-smooth 60/120fps phase-locked loop
+  // Main silky-smooth 60/120fps phase-locked loop driven by the 6-layer generator
   useEffect(() => {
     if (!open || !currentTrack) return;
     const canvas = canvasRef.current;
@@ -315,27 +243,50 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       savedBest = 0;
     }
 
-    const g = gameRef.current;
-    g.y = 0;
-    g.vy = 0;
-    g.angle = 0;
-    g.onSurface = true;
-    g.gravDir = 1;
-    g.isShip = false;
-    g.smoothTime = getLiveAudioTime();
-    g.crashTimer = 0;
-    g.flashAlpha = 0;
-    g.attempt = 1;
-    g.bestPct = savedBest;
-    g.particles = [];
-    g.lastDisplayedPct = -1;
-    g.lastDisplayedMode = '';
+    const durInit = usePlayerStore.getState().duration || currentTrack.duration_sec || 180;
+    const bundle = generateLevelForTrack({
+      seed: currentTrack.id,
+      durationSec: durInit,
+      bpm: resolvedBpm,
+      ambientColor: ambientColor || undefined,
+    });
+    bundleRef.current = bundle;
+
+    const initTime = getLiveAudioTime();
+    const initX = timeToWorldX(initTime, bundle.timeline);
+    const { mode: initMode, speed: initSpeed } = resolveStateAtWorldX(bundle.level.objects, initX);
+
+    const sim = simRef.current;
+    sim.player = createInitialPlayerState(initX, initMode, initSpeed);
+    sim.usedIds = new Set<string>();
+    for (const o of bundle.level.objects) {
+      if ((o.type === 'portal_mode' || o.type === 'portal_speed') && o.x < initX) {
+        sim.usedIds.add(o.id);
+      }
+    }
+    sim.smoothTime = initTime;
+    sim.accumulator = 0;
+    sim.invulnTimer = 0.6;
+    sim.crashTimer = 0;
+    sim.flashAlpha = 0;
+    sim.attempt = 1;
+    sim.bestPct = savedBest;
+    sim.lastCheckpointX = 0;
+    sim.particles = [];
+    sim.waveTrail = [];
+    sim.lastDisplayedPct = -1;
+    sim.lastDisplayedMode = '';
+    sim.lastDisplayedSpeed = '';
 
     if (attemptRef.current) attemptRef.current.textContent = '1';
     if (bestRef.current) bestRef.current.textContent = `${savedBest}%`;
-
-    const durInit = usePlayerStore.getState().duration || currentTrack.duration_sec || 180;
-    const obstacles = buildLevelForTrack(currentTrack.id, durInit, resolvedBpm);
+    if (validatorRef.current) {
+      const { repairedCount, totalChunks } = bundle.validation;
+      validatorRef.current.textContent =
+        repairedCount > 0
+          ? `проверено ${totalChunks} · фикс ${repairedCount}`
+          : `проверено ${totalChunks}`;
+    }
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -348,19 +299,14 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     resize();
     window.addEventListener('resize', resize);
 
+    const objects = bundle.level.objects;
+    const checkpoints = bundle.level.checkpointsX;
+    const decorSections = bundle.decor.sections;
+    const shakeTriggers = bundle.decor.shakeTriggers;
+    const accents = bundle.decor.accentForMode;
+
     let raf = 0;
     let lastTs = performance.now();
-
-    // Open-source tuned Geometry Dash physics constants
-    const GRAVITY = 2950;
-    const JUMP_VEL = 880;
-    const YELLOW_PAD_VEL = 1180;
-    const PINK_PAD_VEL = 730;
-    const RED_PAD_VEL = 1380;
-    const RED_ORB_VEL = 1220;
-    const SHIP_THRUST = 2600;
-    const SHIP_GRAV = 1850;
-    const SHIP_MAX_VY = 560;
 
     const frame = (ts: number) => {
       raf = requestAnimationFrame(frame);
@@ -369,263 +315,199 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
 
       const W = window.innerWidth;
       const H = window.innerHeight;
-      const groundY = Math.floor(H * 0.76);
-      const ceilingY = Math.floor(H * 0.17);
-      const playH = groundY - ceilingY;
-      const playerSize = Math.max(28, Math.min(36, Math.floor(W * 0.085)));
-      const playerX = Math.floor(W * 0.24);
-      const pixelsPerBeat = Math.max(132, Math.min(188, W * 0.39));
+      const groundY = Math.floor(H * 0.78);
+      const ceilingMarginTop = Math.floor(H * 0.16);
+      const availableH = Math.max(200, groundY - ceilingMarginTop);
+      const scale = Math.min(availableH / PLAYFIELD_HEIGHT, Math.max(0.68, W / 420));
+      const ceilingY = groundY - PLAYFIELD_HEIGHT * scale;
+      const playerScreenX = Math.floor(W * 0.22);
 
       const state = usePlayerStore.getState();
       const hwTime = getLiveAudioTime();
       const rate = state.playbackRate || 1;
       const dur = Math.max(1, state.duration || currentTrack.duration_sec || 180);
 
-      // Smooth phase-locked clock (eliminates the choppy 250ms HTMLAudio timeupdate staircase!)
+      // Silky PLL clock locked to real hardware audioEl.currentTime
       if (state.isPlaying) {
-        g.smoothTime += dt * rate;
-        const drift = hwTime - g.smoothTime;
+        sim.smoothTime += dt * rate;
+        const drift = hwTime - sim.smoothTime;
         if (Math.abs(drift) > 0.22) {
-          g.smoothTime = hwTime; // hard seek snap
+          sim.smoothTime = hwTime;
+          // Hard seek detected — resync world x & active portals cleanly
+          const snapX = timeToWorldX(hwTime, bundle.timeline);
+          const resolved = resolveStateAtWorldX(objects, snapX);
+          sim.player.x = snapX;
+          sim.player.mode = resolved.mode;
+          sim.player.speed = resolved.speed;
+          sim.waveTrail = [];
+          sim.usedIds.clear();
+          for (const o of objects) {
+            if ((o.type === 'portal_mode' || o.type === 'portal_speed') && o.x < snapX) {
+              sim.usedIds.add(o.id);
+            }
+          }
         } else {
-          g.smoothTime += drift * Math.min(1, dt * 6); // silky PLL nudge
+          sim.smoothTime += drift * Math.min(1, dt * 6);
         }
       } else {
-        g.smoothTime = hwTime;
+        sim.smoothTime = hwTime;
       }
 
-      const curTime = g.smoothTime;
+      const curTime = sim.smoothTime;
       const curBeat = curTime * (resolvedBpm / 60);
       const beatFrac = curBeat - Math.floor(curBeat);
       const pulse = Math.pow(1 - beatFrac, 3);
-      const inp = inputRef.current;
+      const worldX = timeToWorldX(curTime, bundle.timeline);
 
-      const spawnBurst = (c1: string, c2: string, n: number, atY?: number) => {
-        const py = atY !== undefined ? atY : groundY - g.y - playerSize / 2;
+      // Update latest passed checkpoint
+      for (let i = checkpoints.length - 1; i >= 0; i--) {
+        if (worldX >= checkpoints[i]) {
+          sim.lastCheckpointX = checkpoints[i];
+          break;
+        }
+      }
+
+      // Active section decor (Layer 6 — strictly cosmetic)
+      let activeDecor = decorSections[0];
+      for (let i = 1; i < decorSections.length; i++) {
+        if (curTime >= decorSections[i].startTimeSec) activeDecor = decorSections[i];
+        else break;
+      }
+      const modeAccent = accents[sim.player.mode] || activeDecor?.accent || '#1ED760';
+
+      // Camera shake from Layer 6 triggers
+      let shakeX = 0;
+      let shakeY = 0;
+      for (const tr of shakeTriggers) {
+        const dtTr = curTime - tr.timeSec;
+        if (dtTr >= 0 && dtTr <= tr.durationSec) {
+          const amp = (1 - dtTr / tr.durationSec) * tr.intensity * 7;
+          shakeX += Math.sin(ts * 0.09) * amp;
+          shakeY += Math.cos(ts * 0.11) * amp;
+        }
+      }
+
+      const worldToScreenX = (wx: number) => playerScreenX + (wx - worldX) * scale;
+      const worldToScreenY = (wy: number) => groundY - wy * scale;
+
+      const spawnBurst = (c1: string, c2: string, n: number, wx: number, wy: number) => {
+        const sx = worldToScreenX(wx);
+        const sy = worldToScreenY(wy);
         for (let i = 0; i < n; i++) {
-          const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.3;
-          const spd = 110 + Math.random() * 290;
-          g.particles.push({
-            x: playerX + playerSize / 2,
-            y: py,
+          const ang = (Math.PI * 2 * i) / n + (Math.random() - 0.5) * 0.35;
+          const spd = 95 + Math.random() * 260;
+          sim.particles.push({
+            x: sx,
+            y: sy,
             vx: Math.cos(ang) * spd,
-            vy: Math.sin(ang) * spd - 40,
-            life: 0.4 + Math.random() * 0.25,
-            maxLife: 0.65,
+            vy: Math.sin(ang) * spd - 30,
+            life: 0.36 + Math.random() * 0.25,
+            maxLife: 0.61,
             size: 3 + Math.random() * 4,
             color: i % 2 === 0 ? c1 : c2,
           });
         }
       };
 
-      const triggerCrash = () => {
-        if (g.crashTimer > 0) return;
-        g.crashTimer = 0.5;
-        g.flashAlpha = 0.36;
-        g.attempt += 1;
-        if (attemptRef.current) attemptRef.current.textContent = String(g.attempt);
-        if (hintRef.current) hintRef.current.textContent = 'Столкновение — попытка ' + g.attempt;
-        spawnBurst('#1ED760', '#FFFFFF', 22);
-      };
+      if (sim.flashAlpha > 0) sim.flashAlpha = Math.max(0, sim.flashAlpha - dt * 1.6);
+      if (sim.invulnTimer > 0) sim.invulnTimer = Math.max(0, sim.invulnTimer - dt);
 
-      if (g.flashAlpha > 0) g.flashAlpha = Math.max(0, g.flashAlpha - dt * 1.5);
-      if (inp.jumpBufferTimer > 0) inp.jumpBufferTimer = Math.max(0, inp.jumpBufferTimer - dt);
+      // Fixed-timestep simulation using shared stepPlayer() (identical to Validator!)
+      if (state.isPlaying && sim.crashTimer <= 0) {
+        // Keep player X locked directly to rhythm timeline
+        sim.player.x = worldX;
+        sim.accumulator = Math.min(0.05, sim.accumulator + dt);
 
-      if (state.isPlaying && g.crashTimer <= 0) {
-        // Portal triggers
-        for (const ob of obstacles) {
-          if (ob.used) continue;
-          const ox = playerX + (ob.beat - curBeat) * pixelsPerBeat;
-          if (Math.abs(ox - playerX) < playerSize * 0.7) {
-            if (ob.kind === 'shipPortal') {
-              ob.used = true;
-              g.isShip = true;
-              g.gravDir = 1;
-              spawnBurst('#38bdf8', '#FFFFFF', 14);
-            } else if (ob.kind === 'cubePortal') {
-              ob.used = true;
-              g.isShip = false;
-              g.gravDir = 1;
-              spawnBurst('#1ED760', '#FFFFFF', 14);
-            } else if (ob.kind === 'gravityPortal') {
-              ob.used = true;
-              g.gravDir = g.gravDir === 1 ? -1 : 1;
-              g.vy = g.gravDir * 120;
-              g.onSurface = false;
-              spawnBurst('#facc15', '#38bdf8', 12);
+        let inpJustPressed = inputRef.current.justPressed;
+        inputRef.current.justPressed = false;
+
+        while (sim.accumulator >= PHYSICS.fixedDt) {
+          sim.accumulator -= PHYSICS.fixedDt;
+          const events = stepPlayer(
+            sim.player,
+            { holding: inputRef.current.holding, justPressed: inpJustPressed },
+            PHYSICS.fixedDt,
+            objects,
+            sim.usedIds,
+            {
+              advanceX: false, // horizontal position locked to audio timeline
+              ignoreHazards: sim.invulnTimer > 0,
+            },
+          );
+          inpJustPressed = false;
+
+          for (const ev of events) {
+            if (ev.type === 'jump') {
+              spawnBurst(modeAccent, '#FFFFFF', 5, sim.player.x + PLAYER_SIZE * 0.5, sim.player.y);
+            } else if (ev.type === 'pad') {
+              spawnBurst(ev.color, '#FFFFFF', 10, ev.x, ev.y);
+            } else if (ev.type === 'orb') {
+              spawnBurst(ev.color, '#FFFFFF', 12, ev.x, ev.y);
+            } else if (ev.type === 'portal_mode') {
+              spawnBurst(accents[ev.mode], '#FFFFFF', 16, ev.x, ev.y);
+              sim.waveTrail = [];
+            } else if (ev.type === 'portal_speed') {
+              spawnBurst('#FFFFFF', modeAccent, 12, ev.x, ev.y);
+            } else if (ev.type === 'crash') {
+              sim.crashTimer = 0.42;
+              sim.flashAlpha = 0.34;
+              sim.attempt += 1;
+              sim.player.dead = false;
+              sim.waveTrail = [];
+              if (attemptRef.current) attemptRef.current.textContent = String(sim.attempt);
+              if (hintRef.current) {
+                hintRef.current.textContent = `Столкновение — попытка ${sim.attempt}`;
+              }
+              spawnBurst(
+                modeAccent,
+                '#FFFFFF',
+                22,
+                sim.player.x + PLAYER_SIZE * 0.5,
+                sim.player.y + PLAYER_SIZE * 0.5,
+              );
+              break;
             }
           }
+          if (sim.crashTimer > 0) break;
         }
 
-        if (g.isShip) {
-          g.vy += (inp.holding ? SHIP_THRUST : -SHIP_GRAV) * dt;
-          g.vy = Math.max(-SHIP_MAX_VY, Math.min(SHIP_MAX_VY, g.vy));
-          g.y += g.vy * dt;
-          if (g.y < 0) {
-            g.y = 0;
-            g.vy = 0;
-          }
-          if (g.y > playH - playerSize) {
-            g.y = playH - playerSize;
-            g.vy = 0;
-          }
-          const tilt = Math.max(-0.5, Math.min(0.5, -g.vy / 850));
-          g.angle += (tilt - g.angle) * Math.min(1, dt * 15);
-          g.onSurface = false;
-        } else {
-          // Cube physics with Gravity Dir + Coyote Time + Jump Buffer
-          if (g.onSurface) inp.coyoteTimer = 0.09;
-          else inp.coyoteTimer = Math.max(0, inp.coyoteTimer - dt);
-
-          if ((inp.jumpBufferTimer > 0 || inp.holding) && inp.coyoteTimer > 0) {
-            g.vy = JUMP_VEL * g.gravDir;
-            g.onSurface = false;
-            inp.jumpBufferTimer = 0;
-            inp.coyoteTimer = 0;
-            spawnBurst('#1ED760', '#FFFFFF', 6);
-          }
-
-          g.vy -= GRAVITY * g.gravDir * dt;
-          g.y += g.vy * dt;
-
-          // Floor & ceiling bounds
-          if (g.y <= 0) {
-            g.y = 0;
-            g.vy = 0;
-            if (g.gravDir === 1) {
-              g.onSurface = true;
-              const snap = Math.round(g.angle / (Math.PI / 2)) * (Math.PI / 2);
-              g.angle += (snap - g.angle) * Math.min(1, dt * 22);
-            }
-          } else if (g.y >= playH - playerSize) {
-            g.y = playH - playerSize;
-            g.vy = 0;
-            if (g.gravDir === -1) {
-              g.onSurface = true;
-              const snap = Math.round(g.angle / (Math.PI / 2)) * (Math.PI / 2);
-              g.angle += (snap - g.angle) * Math.min(1, dt * 22);
-            }
-          } else {
-            g.onSurface = false;
-            g.angle += dt * 8.2 * g.gravDir;
-          }
+        // Record wave ribbon trail
+        if (sim.player.mode === 'wave') {
+          sim.waveTrail.push({
+            x: sim.player.x + PLAYER_SIZE * 0.35,
+            y: sim.player.y + PLAYER_SIZE * 0.5,
+          });
+          if (sim.waveTrail.length > 52) sim.waveTrail.shift();
+        } else if (sim.waveTrail.length > 0) {
+          sim.waveTrail.length = 0;
         }
-
-        // Obstacle interactions & collisions
-        const pLeft = playerX + 6;
-        const pRight = playerX + playerSize - 6;
-        const pBottom = groundY - g.y;
-        const pTop = pBottom - playerSize + 6;
-        const pMidX = playerX + playerSize / 2;
-        const pMidY = pBottom - playerSize / 2;
-
-        for (const ob of obstacles) {
-          const ox = playerX + (ob.beat - curBeat) * pixelsPerBeat;
-          if (ox < -140 || ox > W + 140) continue;
-
-          if (ob.kind === 'yellowPad' || ob.kind === 'pinkPad' || ob.kind === 'redPad') {
-            const pw = playerSize * 0.95;
-            if (!ob.used && pRight > ox && pLeft < ox + pw && pBottom >= groundY - 14) {
-              ob.used = true;
-              const v =
-                ob.kind === 'redPad'
-                  ? RED_PAD_VEL
-                  : ob.kind === 'pinkPad'
-                  ? PINK_PAD_VEL
-                  : YELLOW_PAD_VEL;
-              g.vy = v * g.gravDir;
-              g.onSurface = false;
-              inp.coyoteTimer = 0;
-              spawnBurst(ob.kind === 'redPad' ? '#ef4444' : ob.kind === 'pinkPad' ? '#ec4899' : '#facc15', '#FFFFFF', 10);
-            }
-          } else if (ob.kind === 'yellowOrb' || ob.kind === 'greenOrb' || ob.kind === 'redOrb') {
-            const orbY = groundY - (ob.elev || 1.6) * playerSize;
-            const dist = Math.hypot(pMidX - ox, pMidY - orbY);
-            if (!ob.used && dist < playerSize * 1.15 && (inp.justPressed || inp.jumpBufferTimer > 0)) {
-              ob.used = true;
-              inp.jumpBufferTimer = 0;
-              inp.justPressed = false;
-              if (ob.kind === 'greenOrb') {
-                g.gravDir = g.gravDir === 1 ? -1 : 1;
-                g.vy = 540 * g.gravDir;
-                spawnBurst('#22c55e', '#FFFFFF', 12, orbY);
-              } else if (ob.kind === 'redOrb') {
-                g.vy = RED_ORB_VEL * g.gravDir;
-                spawnBurst('#ef4444', '#facc15', 14, orbY);
-              } else {
-                g.vy = JUMP_VEL * g.gravDir;
-                spawnBurst('#facc15', '#FFFFFF', 10, orbY);
-              }
-            }
-          } else if (ob.kind === 'block' || ob.kind === 'pillar') {
-            const bw = playerSize * 1.2;
-            const bh = playerSize * (ob.kind === 'pillar' ? 1.55 : 0.95);
-            const bBottom = groundY - (ob.elev || 0) * playerSize;
-            const bTop = bBottom - bh;
-            if (pRight > ox && pLeft < ox + bw) {
-              if (g.gravDir === 1 && pBottom <= bTop + 22 && g.vy <= 0) {
-                g.y = groundY - bTop;
-                g.vy = 0;
-                g.onSurface = true;
-                const snap = Math.round(g.angle / (Math.PI / 2)) * (Math.PI / 2);
-                g.angle += (snap - g.angle) * Math.min(1, dt * 22);
-              } else if (pBottom > bTop + 20 && pTop < bBottom - 6) {
-                triggerCrash();
-              }
-            }
-          } else if (ob.kind === 'gate') {
-            const gw = 26;
-            const gapH = (ob.gapH || 0.31) * playH;
-            const gapCenterY = ceilingY + (ob.gapY || 0.45) * playH;
-            if (pRight > ox && pLeft < ox + gw) {
-              if (pTop < gapCenterY - gapH / 2 || pBottom > gapCenterY + gapH / 2) {
-                triggerCrash();
-              }
-            }
-          } else if (ob.kind === 'ceilingSpike') {
-            const spikeW = playerSize * 0.72;
-            const spikeH = playerSize * 0.85;
-            if (pRight > ox + spikeW * 0.28 && pLeft < ox + spikeW * 0.72 && pTop < ceilingY + spikeH * 0.72) {
-              triggerCrash();
-            }
-          } else if (ob.kind === 'spike' || ob.kind === 'double' || ob.kind === 'triple') {
-            const spikeW = playerSize * 0.7;
-            const spikeH = playerSize * 0.84;
-            const count = ob.kind === 'triple' ? 3 : ob.kind === 'double' ? 2 : 1;
-            for (let k = 0; k < count; k++) {
-              const sx = ox + k * (spikeW * 0.9);
-              if (pRight > sx + spikeW * 0.28 && pLeft < sx + spikeW * 0.72 && pBottom > groundY - spikeH * 0.68) {
-                triggerCrash();
-              }
-            }
-          }
-        }
-      } else if (g.crashTimer > 0) {
-        g.crashTimer -= dt;
-        if (g.crashTimer <= 0) {
-          g.y = g.gravDir === 1 ? 0 : playH - playerSize;
-          g.vy = 0;
-          g.angle = 0;
-          g.onSurface = true;
-          // Clear nearby obstacle flags so respawn is fair
-          for (const ob of obstacles) {
-            if (ob.beat >= curBeat - 2 && ob.beat <= curBeat + 1) {
-              ob.used = true;
-            }
-          }
+      } else if (sim.crashTimer > 0) {
+        sim.crashTimer -= dt;
+        sim.player.x = worldX;
+        if (sim.crashTimer <= 0) {
+          const resolved = resolveStateAtWorldX(objects, worldX);
+          sim.player.mode = resolved.mode;
+          sim.player.speed = resolved.speed;
+          sim.player.vy = 0;
+          sim.player.angle = 0;
+          sim.player.gravDir = 1;
+          sim.player.y =
+            resolved.mode === 'ship' || resolved.mode === 'ufo' || resolved.mode === 'wave'
+              ? PLAYFIELD_HEIGHT * 0.5 - PLAYER_SIZE * 0.5
+              : 0;
+          sim.player.onSurface = sim.player.y === 0;
+          sim.invulnTimer = 1.25; // fair ghost recovery while music keeps playing
         }
       }
 
-      inp.justPressed = false;
-
       // Direct DOM HUD updates (ZERO React re-render!)
       const curPct = Math.min(100, Math.round((curTime / dur) * 100));
-      if (curPct !== g.lastDisplayedPct) {
-        g.lastDisplayedPct = curPct;
+      if (curPct !== sim.lastDisplayedPct) {
+        sim.lastDisplayedPct = curPct;
         if (progressBarRef.current) progressBarRef.current.style.width = `${curPct}%`;
         if (pctTextRef.current) pctTextRef.current.textContent = `${curPct}%`;
-        if (curPct > g.bestPct) {
-          g.bestPct = curPct;
+        if (curPct > sim.bestPct) {
+          sim.bestPct = curPct;
           if (bestRef.current) bestRef.current.textContent = `${curPct}%`;
           try {
             localStorage.setItem(bestKey, String(curPct));
@@ -634,62 +516,116 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           }
         }
       }
-      const modeLabel = g.isShip ? 'SHIP' : g.gravDir === -1 ? 'FLIP' : 'CUBE';
-      if (modeLabel !== g.lastDisplayedMode) {
-        g.lastDisplayedMode = modeLabel;
-        if (modeRef.current) modeRef.current.textContent = modeLabel;
+
+      const modeLbl = MODE_LABEL[sim.player.mode];
+      if (modeLbl !== sim.lastDisplayedMode) {
+        sim.lastDisplayedMode = modeLbl;
+        if (modeRef.current) {
+          modeRef.current.textContent = modeLbl;
+          modeRef.current.style.color = modeAccent;
+          modeRef.current.style.borderColor = `${modeAccent}66`;
+        }
+        if (hintRef.current && sim.crashTimer <= 0) {
+          hintRef.current.textContent = MODE_HINT[sim.player.mode];
+        }
       }
 
-      // --- DRAW ---
-      const bg = ctx.createLinearGradient(0, 0, 0, H);
-      bg.addColorStop(0, g.isShip ? '#0c2940' : g.gravDir === -1 ? '#2a183b' : ambientColor || '#144024');
-      bg.addColorStop(0.76, '#121212');
-      bg.addColorStop(1, '#09090b');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, W, H);
+      const spdLbl = `${sim.player.speed}×`;
+      if (spdLbl !== sim.lastDisplayedSpeed) {
+        sim.lastDisplayedSpeed = spdLbl;
+        if (speedRef.current) speedRef.current.textContent = spdLbl;
+      }
 
+      // --- RENDER ---
+      ctx.save();
+      ctx.translate(shakeX, shakeY);
+
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      bg.addColorStop(0, activeDecor?.bgTop || ambientColor || '#112f1d');
+      bg.addColorStop(0.75, '#121212');
+      bg.addColorStop(1, activeDecor?.bgBottom || '#09090b');
+      ctx.fillStyle = bg;
+      ctx.fillRect(-16, -16, W + 32, H + 32);
+
+      // Subtle beat pulse wash
       if (pulse > 0.04) {
-        ctx.fillStyle = g.isShip
-          ? `rgba(56,189,248,${pulse * 0.09})`
-          : g.gravDir === -1
-          ? `rgba(192,132,252,${pulse * 0.09})`
-          : `rgba(30,215,96,${pulse * 0.08})`;
+        ctx.fillStyle = `${modeAccent}${Math.floor(pulse * 22)
+          .toString(16)
+          .padStart(2, '0')}`;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // Parallax background grid
-      const gridStep = 64;
-      const bgOff = (curBeat * pixelsPerBeat * 0.28) % gridStep;
+      // Parallax background motif (Layer 6 decor per section)
+      const motif = activeDecor?.motif || 'grid';
+      const bgStep = 64;
+      const bgOff = (worldX * 0.22 * scale) % bgStep;
       ctx.strokeStyle = 'rgba(255,255,255,0.05)';
       ctx.lineWidth = 1;
-      for (let gx = -bgOff; gx < W; gx += gridStep) {
-        ctx.beginPath();
-        ctx.moveTo(gx, 0);
-        ctx.lineTo(gx, groundY);
-        ctx.stroke();
+      if (motif === 'grid' || motif === 'waves') {
+        for (let gx = -bgOff; gx < W; gx += bgStep) {
+          ctx.beginPath();
+          ctx.moveTo(gx, ceilingY);
+          ctx.lineTo(gx, groundY);
+          ctx.stroke();
+        }
+        for (let gy = ceilingY; gy <= groundY; gy += bgStep) {
+          ctx.beginPath();
+          ctx.moveTo(0, gy);
+          ctx.lineTo(W, gy);
+          ctx.stroke();
+        }
+      } else if (motif === 'diamonds') {
+        for (let gx = -bgOff; gx < W + bgStep; gx += bgStep * 1.4) {
+          for (let gy = ceilingY + 32; gy < groundY; gy += bgStep * 1.4) {
+            const r = 14 + pulse * 5;
+            ctx.beginPath();
+            ctx.moveTo(gx, gy - r);
+            ctx.lineTo(gx + r, gy);
+            ctx.lineTo(gx, gy + r);
+            ctx.lineTo(gx - r, gy);
+            ctx.closePath();
+            ctx.stroke();
+          }
+        }
+      } else if (motif === 'rings') {
+        for (let gx = -bgOff; gx < W + bgStep; gx += bgStep * 1.8) {
+          ctx.beginPath();
+          ctx.arc(gx, (ceilingY + groundY) * 0.5, 42 + pulse * 14, 0, Math.PI * 2);
+          ctx.stroke();
+        }
+      } else {
+        // stars
+        ctx.fillStyle = 'rgba(255,255,255,0.28)';
+        for (let i = 0; i < 26; i++) {
+          const sx = ((i * 173 - worldX * 0.14 * scale) % (W + 40) + (W + 40)) % (W + 40) - 20;
+          const sy = ceilingY + ((i * 97) % Math.max(40, groundY - ceilingY - 20));
+          ctx.fillRect(sx, sy, 2, 2);
+        }
       }
 
-      // Equalizer skyline bars synced to beat
+      // Beat-synced equalizer skyline behind ground
       const barCount = 18;
       const barW = W / barCount;
-      ctx.fillStyle = g.isShip ? 'rgba(56,189,248,0.14)' : 'rgba(30,215,96,0.14)';
+      ctx.fillStyle = `${modeAccent}22`;
       for (let i = 0; i < barCount; i++) {
-        const wave = 0.35 + 0.65 * Math.abs(Math.sin(curBeat * 0.85 + i * 0.55));
-        const bh = 10 + wave * 38 * (0.4 + pulse * 0.6);
+        const wave = 0.3 + 0.7 * Math.abs(Math.sin(curBeat * 0.8 + i * 0.52));
+        const bh = 10 + wave * 34 * (0.4 + pulse * 0.6);
         ctx.fillRect(i * barW + 2, groundY - bh, barW - 4, bh);
       }
 
-      // Ceiling rail during ship or inverted gravity
-      if (g.isShip || g.gravDir === -1) {
-        ctx.fillStyle = g.isShip ? '#38bdf8' : '#c084fc';
-        ctx.fillRect(0, ceilingY - 2, W, 3);
-      }
+      // Ceiling rail
+      ctx.fillStyle = '#0e0e10';
+      ctx.fillRect(0, 0, W, ceilingY);
+      ctx.fillStyle = modeAccent;
+      ctx.globalAlpha = 0.75;
+      ctx.fillRect(0, ceilingY - 2, W, 2 + pulse * 1.5);
+      ctx.globalAlpha = 1;
 
       // Floor
       ctx.fillStyle = '#0e0e10';
       ctx.fillRect(0, groundY, W, H - groundY);
-      const floorStep = pixelsPerBeat * 0.5;
-      const floorOff = (curBeat * pixelsPerBeat) % floorStep;
+      const floorStep = TILE_SIZE * 2 * scale;
+      const floorOff = (worldX * scale) % floorStep;
       ctx.strokeStyle = 'rgba(255,255,255,0.08)';
       for (let fx = -floorOff; fx < W; fx += floorStep) {
         ctx.beginPath();
@@ -697,156 +633,225 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         ctx.lineTo(fx, H);
         ctx.stroke();
       }
-      ctx.fillStyle = g.isShip ? '#38bdf8' : g.gravDir === -1 ? '#c084fc' : '#1ED760';
+      ctx.fillStyle = modeAccent;
       ctx.fillRect(0, groundY - 2, W, 2 + pulse * 2.5);
 
-      // Draw Obstacles
-      for (const ob of obstacles) {
-        const ox = playerX + (ob.beat - curBeat) * pixelsPerBeat;
-        if (ox < -120 || ox > W + 120) continue;
+      // Draw Checkpoint Flags
+      for (const cpX of checkpoints) {
+        const sx = worldToScreenX(cpX);
+        if (sx < -40 || sx > W + 40) continue;
+        const active = cpX <= sim.lastCheckpointX;
+        ctx.save();
+        ctx.translate(sx, groundY - 12 * scale);
+        ctx.rotate(Math.PI / 4);
+        const fs = 8 * scale;
+        ctx.fillStyle = active ? '#1ED760' : 'rgba(255,255,255,0.35)';
+        ctx.fillRect(-fs / 2, -fs / 2, fs, fs);
+        ctx.restore();
+      }
 
-        if (ob.kind === 'yellowPad' || ob.kind === 'pinkPad' || ob.kind === 'redPad') {
-          const pw = playerSize * 0.95;
-          const col = ob.kind === 'redPad' ? '#ef4444' : ob.kind === 'pinkPad' ? '#ec4899' : '#facc15';
-          ctx.fillStyle = col;
-          ctx.fillRect(ox, groundY - 8, pw, 8);
-          ctx.globalAlpha = 0.35 + pulse * 0.3;
-          ctx.fillRect(ox - 2, groundY - 15 - pulse * 5, pw + 4, 7);
-          ctx.globalAlpha = 1;
-        } else if (ob.kind === 'yellowOrb' || ob.kind === 'greenOrb' || ob.kind === 'redOrb') {
-          const oy = groundY - (ob.elev || 1.6) * playerSize;
-          const col = ob.kind === 'greenOrb' ? '#22c55e' : ob.kind === 'redOrb' ? '#ef4444' : '#facc15';
-          const r = 13 + pulse * 3;
-          ctx.beginPath();
-          ctx.arc(ox, oy, r, 0, Math.PI * 2);
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 3;
-          ctx.stroke();
-          ctx.beginPath();
-          ctx.arc(ox, oy, r * 0.52, 0, Math.PI * 2);
-          ctx.fillStyle = col;
-          ctx.fill();
-        } else if (ob.kind === 'shipPortal' || ob.kind === 'cubePortal' || ob.kind === 'gravityPortal') {
-          const col =
-            ob.kind === 'shipPortal' ? '#38bdf8' : ob.kind === 'gravityPortal' ? '#c084fc' : '#1ED760';
-          ctx.fillStyle = col;
-          ctx.globalAlpha = 0.25;
-          ctx.fillRect(ox - 10, ceilingY, 20, playH);
-          ctx.globalAlpha = 1;
-          ctx.strokeStyle = col;
-          ctx.lineWidth = 3;
-          ctx.strokeRect(ox - 6, ceilingY, 12, playH);
-        } else if (ob.kind === 'block' || ob.kind === 'pillar') {
-          const bw = playerSize * 1.2;
-          const bh = playerSize * (ob.kind === 'pillar' ? 1.55 : 0.95);
-          const bBottom = groundY - (ob.elev || 0) * playerSize;
-          const by = bBottom - bh;
-          ctx.fillStyle = '#181818';
-          ctx.fillRect(ox, by, bw, bh);
-          ctx.strokeStyle = '#1ED760';
+      // Draw LevelObjects from GeneratedLevel
+      const tilePx = TILE_SIZE * scale;
+      for (const obj of objects) {
+        const ox = worldToScreenX(obj.x);
+        if (ox < -tilePx * 2 || ox > W + tilePx * 2) continue;
+
+        if (obj.type === 'block') {
+          const oy = worldToScreenY(obj.y + TILE_SIZE);
+          ctx.fillStyle = '#161618';
+          ctx.fillRect(ox, oy, tilePx, tilePx);
+          ctx.strokeStyle = modeAccent;
           ctx.lineWidth = 2;
-          ctx.strokeRect(ox + 1, by + 1, bw - 2, bh - 2);
-        } else if (ob.kind === 'gate') {
-          const gw = 26;
-          const gapH = (ob.gapH || 0.31) * playH;
-          const gapCenterY = ceilingY + (ob.gapY || 0.45) * playH;
-          const gapTop = gapCenterY - gapH / 2;
-          const gapBot = gapCenterY + gapH / 2;
-          ctx.fillStyle = '#181818';
-          ctx.fillRect(ox, ceilingY, gw, Math.max(0, gapTop - ceilingY));
-          ctx.fillRect(ox, gapBot, gw, Math.max(0, groundY - gapBot));
-          ctx.strokeStyle = '#38bdf8';
-          ctx.lineWidth = 2;
-          ctx.strokeRect(ox + 1, ceilingY, gw - 2, Math.max(0, gapTop - ceilingY));
-          ctx.strokeRect(ox + 1, gapBot, gw - 2, Math.max(0, groundY - gapBot));
-        } else if (ob.kind === 'ceilingSpike') {
-          const spikeW = playerSize * 0.72;
-          const spikeH = playerSize * 0.85;
+          ctx.strokeRect(ox + 1, oy + 1, tilePx - 2, tilePx - 2);
+          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          ctx.fillRect(ox + 4, oy + 4, tilePx - 8, tilePx - 8);
+        } else if (obj.type === 'spike') {
+          const inverted = (obj.rotation ?? 0) === 180;
+          const oyBottom = worldToScreenY(obj.y);
+          const oyTop = worldToScreenY(obj.y + TILE_SIZE);
           ctx.beginPath();
-          ctx.moveTo(ox, ceilingY);
-          ctx.lineTo(ox + spikeW / 2, ceilingY + spikeH);
-          ctx.lineTo(ox + spikeW, ceilingY);
-          ctx.closePath();
-          ctx.fillStyle = '#0e0e10';
-          ctx.fill();
-          ctx.strokeStyle = '#c084fc';
-          ctx.lineWidth = 2;
-          ctx.stroke();
-        } else {
-          const spikeW = playerSize * 0.7;
-          const spikeH = playerSize * 0.84;
-          const count = ob.kind === 'triple' ? 3 : ob.kind === 'double' ? 2 : 1;
-          for (let k = 0; k < count; k++) {
-            const sx = ox + k * (spikeW * 0.9);
-            ctx.beginPath();
-            ctx.moveTo(sx, groundY);
-            ctx.lineTo(sx + spikeW / 2, groundY - spikeH);
-            ctx.lineTo(sx + spikeW, groundY);
-            ctx.closePath();
-            ctx.fillStyle = '#0e0e10';
-            ctx.fill();
-            ctx.lineWidth = 2;
-            ctx.strokeStyle = '#EDEDED';
-            ctx.stroke();
+          if (inverted) {
+            ctx.moveTo(ox + 2, oyTop);
+            ctx.lineTo(ox + tilePx * 0.5, oyBottom - 2);
+            ctx.lineTo(ox + tilePx - 2, oyTop);
+          } else {
+            ctx.moveTo(ox + 2, oyBottom);
+            ctx.lineTo(ox + tilePx * 0.5, oyTop + 2);
+            ctx.lineTo(ox + tilePx - 2, oyBottom);
           }
+          ctx.closePath();
+          ctx.fillStyle = '#0d0d0f';
+          ctx.fill();
+          ctx.strokeStyle = '#EDEDED';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else if (obj.type === 'pad_yellow') {
+          const oyBottom = worldToScreenY(obj.y);
+          ctx.fillStyle = '#facc15';
+          ctx.fillRect(ox + 2, oyBottom - 7 * scale, tilePx - 4, 7 * scale);
+          ctx.globalAlpha = 0.35 + pulse * 0.35;
+          ctx.fillRect(ox, oyBottom - (14 + pulse * 5) * scale, tilePx, 6 * scale);
+          ctx.globalAlpha = 1;
+        } else if (obj.type === 'orb_yellow' || obj.type === 'orb_pink') {
+          const cx = ox + tilePx * 0.5;
+          const cy = worldToScreenY(obj.y + TILE_SIZE * 0.5);
+          const col = obj.type === 'orb_pink' ? '#f472b6' : '#facc15';
+          const r = (13 + pulse * 3) * scale;
+          ctx.beginPath();
+          ctx.arc(cx, cy, r, 0, Math.PI * 2);
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(cx, cy, r * 0.5, 0, Math.PI * 2);
+          ctx.fillStyle = col;
+          ctx.fill();
+        } else if (obj.type === 'portal_mode' && obj.mode) {
+          const col = accents[obj.mode];
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.2;
+          ctx.fillRect(ox, ceilingY, tilePx * 0.65, groundY - ceilingY);
+          ctx.globalAlpha = 1;
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 3;
+          ctx.strokeRect(ox + tilePx * 0.12, ceilingY + 2, tilePx * 0.4, groundY - ceilingY - 4);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.font = `700 ${Math.max(10, Math.round(11 * scale))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(MODE_LABEL[obj.mode], ox + tilePx * 0.32, ceilingY + 18);
+        } else if (obj.type === 'portal_speed' && obj.speed) {
+          const col = '#FFFFFF';
+          ctx.strokeStyle = col;
+          ctx.lineWidth = 2.5;
+          ctx.globalAlpha = 0.85;
+          ctx.strokeRect(ox + tilePx * 0.16, ceilingY + 4, tilePx * 0.32, groundY - ceilingY - 8);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = '#facc15';
+          ctx.font = `700 ${Math.max(10, Math.round(12 * scale))}px Inter, sans-serif`;
+          ctx.textAlign = 'center';
+          ctx.fillText(`${obj.speed}×`, ox + tilePx * 0.32, ceilingY + 34);
         }
       }
 
+      // Wave diagonal ribbon trail
+      if (sim.waveTrail.length > 1) {
+        ctx.beginPath();
+        for (let i = 0; i < sim.waveTrail.length; i++) {
+          const tp = sim.waveTrail[i];
+          const tx = worldToScreenX(tp.x);
+          const ty = worldToScreenY(tp.y);
+          if (i === 0) ctx.moveTo(tx, ty);
+          else ctx.lineTo(tx, ty);
+        }
+        ctx.strokeStyle = accents.wave;
+        ctx.lineWidth = Math.max(3, 5 * scale);
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.stroke();
+      }
+
       // Particles
-      for (let i = g.particles.length - 1; i >= 0; i--) {
-        const pt = g.particles[i];
+      for (let i = sim.particles.length - 1; i >= 0; i--) {
+        const pt = sim.particles[i];
         pt.life -= dt;
         if (pt.life <= 0) {
-          g.particles.splice(i, 1);
+          sim.particles.splice(i, 1);
           continue;
         }
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt;
-        pt.vy += 450 * dt;
+        pt.vy += 420 * dt;
         ctx.globalAlpha = Math.max(0, pt.life / pt.maxLife);
         ctx.fillStyle = pt.color;
         ctx.fillRect(pt.x - pt.size / 2, pt.y - pt.size / 2, pt.size, pt.size);
       }
       ctx.globalAlpha = 1;
 
-      // Player avatar
-      if (g.crashTimer <= 0) {
-        const cx = playerX + playerSize / 2;
-        const cy = groundY - g.y - playerSize / 2;
+      // Player Avatar (all 5 modes!)
+      if (sim.crashTimer <= 0) {
+        const pSizePx = PLAYER_SIZE * scale;
+        const cx = playerScreenX + pSizePx * 0.5;
+        const cy = worldToScreenY(sim.player.y + PLAYER_SIZE * 0.5);
+        const blink = sim.invulnTimer > 0 && Math.floor(sim.invulnTimer * 18) % 2 === 0;
         ctx.save();
+        ctx.globalAlpha = blink ? 0.55 : 1;
         ctx.translate(cx, cy);
-        ctx.rotate(g.angle);
-        if (g.isShip) {
+        ctx.rotate(sim.player.angle);
+
+        if (sim.player.mode === 'ship') {
           ctx.beginPath();
-          ctx.moveTo(playerSize * 0.65, 0);
-          ctx.lineTo(-playerSize * 0.5, -playerSize * 0.42);
-          ctx.lineTo(-playerSize * 0.25, 0);
-          ctx.lineTo(-playerSize * 0.5, playerSize * 0.42);
+          ctx.moveTo(pSizePx * 0.65, 0);
+          ctx.lineTo(-pSizePx * 0.52, -pSizePx * 0.42);
+          ctx.lineTo(-pSizePx * 0.25, 0);
+          ctx.lineTo(-pSizePx * 0.52, pSizePx * 0.42);
           ctx.closePath();
-          ctx.fillStyle = '#38bdf8';
+          ctx.fillStyle = accents.ship;
           ctx.fill();
           ctx.strokeStyle = '#121212';
           ctx.lineWidth = 2;
           ctx.stroke();
-        } else {
-          ctx.fillStyle = g.gravDir === -1 ? '#c084fc' : '#1ED760';
-          ctx.fillRect(-playerSize / 2, -playerSize / 2, playerSize, playerSize);
+        } else if (sim.player.mode === 'ball') {
+          ctx.beginPath();
+          ctx.arc(0, 0, pSizePx * 0.48, 0, Math.PI * 2);
+          ctx.fillStyle = accents.ball;
+          ctx.fill();
           ctx.strokeStyle = '#121212';
           ctx.lineWidth = 2.5;
-          ctx.strokeRect(-playerSize / 2 + 1, -playerSize / 2 + 1, playerSize - 2, playerSize - 2);
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.moveTo(-pSizePx * 0.35, 0);
+          ctx.lineTo(pSizePx * 0.35, 0);
+          ctx.moveTo(0, -pSizePx * 0.35);
+          ctx.lineTo(0, pSizePx * 0.35);
+          ctx.stroke();
+        } else if (sim.player.mode === 'ufo') {
+          ctx.fillStyle = accents.ufo;
+          ctx.beginPath();
+          ctx.ellipse(0, pSizePx * 0.14, pSizePx * 0.56, pSizePx * 0.24, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.strokeStyle = '#121212';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+          ctx.beginPath();
+          ctx.arc(0, -pSizePx * 0.04, pSizePx * 0.28, Math.PI, 0);
+          ctx.fillStyle = '#FFFFFF';
+          ctx.fill();
+          ctx.stroke();
+        } else if (sim.player.mode === 'wave') {
+          ctx.beginPath();
+          ctx.moveTo(pSizePx * 0.58, 0);
+          ctx.lineTo(-pSizePx * 0.42, -pSizePx * 0.38);
+          ctx.lineTo(-pSizePx * 0.2, 0);
+          ctx.lineTo(-pSizePx * 0.42, pSizePx * 0.38);
+          ctx.closePath();
+          ctx.fillStyle = accents.wave;
+          ctx.fill();
+          ctx.strokeStyle = '#FFFFFF';
+          ctx.lineWidth = 2;
+          ctx.stroke();
+        } else {
+          // Cube
+          ctx.fillStyle = sim.player.gravDir === -1 ? '#c084fc' : accents.cube;
+          ctx.fillRect(-pSizePx / 2, -pSizePx / 2, pSizePx, pSizePx);
+          ctx.strokeStyle = '#121212';
+          ctx.lineWidth = 2.5;
+          ctx.strokeRect(-pSizePx / 2 + 1, -pSizePx / 2 + 1, pSizePx - 2, pSizePx - 2);
           ctx.fillStyle = '#121212';
-          const eye = playerSize * 0.18;
-          ctx.fillRect(-playerSize * 0.24, -playerSize * 0.2, eye, eye);
-          ctx.fillRect(playerSize * 0.08, -playerSize * 0.2, eye, eye);
-          ctx.fillRect(-playerSize * 0.26, playerSize * 0.1, playerSize * 0.52, playerSize * 0.14);
+          const eye = pSizePx * 0.18;
+          ctx.fillRect(-pSizePx * 0.24, -pSizePx * 0.2, eye, eye);
+          ctx.fillRect(pSizePx * 0.08, -pSizePx * 0.2, eye, eye);
+          ctx.fillRect(-pSizePx * 0.26, pSizePx * 0.1, pSizePx * 0.52, pSizePx * 0.14);
         }
+
         ctx.restore();
       }
 
-      if (g.flashAlpha > 0) {
-        ctx.fillStyle = `rgba(255,255,255,${g.flashAlpha})`;
-        ctx.fillRect(0, 0, W, H);
+      if (sim.flashAlpha > 0) {
+        ctx.fillStyle = `rgba(255,255,255,${sim.flashAlpha})`;
+        ctx.fillRect(-16, -16, W + 32, H + 32);
       }
+
+      ctx.restore();
     };
 
     raf = requestAnimationFrame(frame);
@@ -875,45 +880,60 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
 
           {/* Top HUD */}
           <div
-            className="fixed top-0 left-0 right-0 px-4 flex items-center justify-between gap-3 pointer-events-none"
+            className="fixed top-0 left-0 right-0 px-4 flex items-center justify-between gap-2 pointer-events-none"
             style={{ paddingTop: 'calc(var(--safe-top) + 12px)' }}
           >
             <div className="min-w-0">
-              <div className="text-[14px] font-semibold text-white truncate flex items-center gap-2">
+              <div className="text-[14px] font-semibold text-white truncate flex items-center gap-1.5">
                 <span className="truncate">{currentTrack.title}</span>
                 <span
                   ref={modeRef}
-                  className="text-[11px] font-medium px-1.5 py-0.5 rounded bg-black/45 border border-white/15 text-[#1ED760] shrink-0"
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-[#1ED760] shrink-0"
                 >
                   CUBE
                 </span>
+                <span
+                  ref={speedRef}
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-[#facc15] shrink-0 tabular-nums"
+                >
+                  1×
+                </span>
               </div>
-              <div className="text-[12px] text-white/75 tabular-nums">
-                {resolvedBpm} BPM{hasRealBpm ? '' : ' (авто)'} · Попытка{' '}
-                <span ref={attemptRef}>1</span> · Рекорд <span ref={bestRef}>0%</span>
+              <div className="text-[11px] text-white/75 tabular-nums flex items-center gap-1.5 flex-wrap">
+                <span>
+                  {resolvedBpm} BPM{hasRealBpm ? '' : ' (авто)'}
+                </span>
+                <span>·</span>
+                <span>
+                  Попытка <span ref={attemptRef}>1</span>
+                </span>
+                <span>·</span>
+                <span>
+                  Рекорд <span ref={bestRef}>0%</span>
+                </span>
+                <span>·</span>
+                <span ref={validatorRef} className="text-white/55" />
               </div>
             </div>
 
             <div
-              className="flex items-center gap-2 pointer-events-auto"
+              className="flex items-center gap-1.5 pointer-events-auto shrink-0"
               onPointerDown={(e) => e.stopPropagation()}
             >
               <button
                 type="button"
-                onClick={() => {
-                  seekTo(0);
-                  gameRef.current.smoothTime = 0;
-                  gameRef.current.attempt = 1;
-                  gameRef.current.y = 0;
-                  gameRef.current.vy = 0;
-                  gameRef.current.gravDir = 1;
-                  gameRef.current.isShip = false;
-                  gameRef.current.crashTimer = 0;
-                  if (attemptRef.current) attemptRef.current.textContent = '1';
-                  togglePlay(true);
-                }}
+                onClick={() => respawnAt(simRef.current.lastCheckpointX, false)}
+                aria-label="К чекпоинту"
+                title="К чекпоинту (R)"
+                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-[#1ED760] active:bg-black/65"
+              >
+                <Flag className="w-4 h-4" />
+              </button>
+              <button
+                type="button"
+                onClick={() => respawnAt(0, true)}
                 aria-label="С начала"
-                className="w-10 h-10 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
+                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -921,7 +941,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
                 type="button"
                 onClick={() => togglePlay()}
                 aria-label={isPlaying ? 'Пауза' : 'Играть'}
-                className="w-10 h-10 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
+                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
               >
                 {isPlaying ? (
                   <Pause className="w-4 h-4 fill-white" />
@@ -933,7 +953,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
                 type="button"
                 onClick={onClose}
                 aria-label="Закрыть"
-                className="w-10 h-10 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
+                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -941,7 +961,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           </div>
 
           <div
-            className="fixed left-6 right-6 pointer-events-none flex items-center gap-3"
+            className="fixed left-5 right-5 pointer-events-none flex items-center gap-3"
             style={{ top: 'calc(var(--safe-top) + 64px)' }}
           >
             <div className="flex-1 h-1.5 rounded-full bg-black/45 overflow-hidden border border-white/10">
@@ -960,7 +980,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
             className="fixed bottom-0 left-0 right-0 text-center text-[12px] text-white/65 pointer-events-none"
             style={{ paddingBottom: 'calc(var(--safe-bottom) + 18px)' }}
           >
-            Тап / Пробел — прыжок и сферы · зажми в режиме SHIP
+            {MODE_HINT.cube}
           </div>
         </motion.div>
       )}
