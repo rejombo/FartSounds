@@ -4,18 +4,31 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import App from './App';
 import './index.css';
 
-// Ensure PWA / iOS Safari immediately picks up newly deployed versions
+// Unregister stale Workbox service workers so new UI deployments always appear immediately.
+// Offline audio tracks live in IndexedDB (fartsounds_offline_v1) and are untouched.
 if ('serviceWorker' in navigator) {
-  let reloading = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloading) return;
-    reloading = true;
-    window.location.reload();
-  });
-  window.addEventListener('load', () => {
-    navigator.serviceWorker.getRegistration().then((reg) => {
-      reg?.update().catch(() => {});
-    });
+  window.addEventListener('load', async () => {
+    try {
+      const regs = await navigator.serviceWorker.getRegistrations();
+      let unregistered = false;
+      for (const reg of regs) {
+        const ok = await reg.unregister();
+        if (ok) unregistered = true;
+      }
+      if ('caches' in window) {
+        const keys = await caches.keys();
+        for (const k of keys) {
+          if (k.startsWith('workbox-') || k.startsWith('fartsounds-')) {
+            await caches.delete(k);
+          }
+        }
+      }
+      if (unregistered) {
+        window.location.reload();
+      }
+    } catch {
+      // ignore
+    }
   });
 }
 

@@ -43,6 +43,9 @@ interface TrackMetadata {
   genres: string[];
   bpm: number;
   isrc: string | null;
+  upc?: string | null;
+  track_number?: number | null;
+  total_tracks?: number | null;
   explicit_lyrics: boolean;
   record_type: string | null;
   contributors: string[];
@@ -611,11 +614,31 @@ export const FullPlayer: React.FC = () => {
                         </div>
                       )}
 
+                      {metadata?.track_number && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">Номер в альбоме</span>
+                          <span className="text-[#EDEDED] tabular-nums text-right">
+                            {metadata.total_tracks
+                              ? `${metadata.track_number} из ${metadata.total_tracks}`
+                              : metadata.track_number}
+                          </span>
+                        </div>
+                      )}
+
                       {metadata?.isrc && (
                         <div className="flex items-start justify-between gap-4">
                           <span className="text-[#A1A1A6] shrink-0">ISRC</span>
                           <span className="text-[#EDEDED] font-mono text-[12px] text-right">
                             {metadata.isrc}
+                          </span>
+                        </div>
+                      )}
+
+                      {metadata?.upc && (
+                        <div className="flex items-start justify-between gap-4">
+                          <span className="text-[#A1A1A6] shrink-0">UPC</span>
+                          <span className="text-[#EDEDED] font-mono text-[12px] text-right">
+                            {metadata.upc}
                           </span>
                         </div>
                       )}

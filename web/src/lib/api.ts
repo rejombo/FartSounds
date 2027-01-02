@@ -192,6 +192,9 @@ export const api = {
       genres: string[];
       bpm: number;
       isrc: string | null;
+      upc?: string | null;
+      track_number?: number | null;
+      total_tracks?: number | null;
       explicit_lyrics: boolean;
       record_type: string | null;
       contributors: string[];

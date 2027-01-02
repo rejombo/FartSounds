@@ -75,6 +75,9 @@ class TrackMetadataOut(BaseModel):
     genres: list[str] = []
     bpm: int = 0
     isrc: Optional[str] = None
+    upc: Optional[str] = None
+    track_number: Optional[int] = None
+    total_tracks: Optional[int] = None
     explicit_lyrics: bool = False
     record_type: Optional[str] = None
     contributors: list[str] = []
