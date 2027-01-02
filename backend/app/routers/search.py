@@ -77,6 +77,10 @@ def _relevance_score(query: str, item: dict) -> float:
         score += 5.0
     if item.get("preview_url"):
         score += 5.0
+    pop = int(item.get("popularity") or 0)
+    if pop > 0:
+        # Deezer rank typically spans 0..1_000_000; boost official popular tracks cleanly
+        score += min(25.0, (pop / 1_000_000.0) * 25.0)
     if item.get("itunes_id"):
         score += 4.0
     if item.get("genius_id"):
@@ -108,17 +112,20 @@ def _merge_and_rank(
                 existing[field] = item[field]
         if (existing.get("duration_sec") or 0) <= 0 and (item.get("duration_sec") or 0) > 0:
             existing["duration_sec"] = item["duration_sec"]
+        if int(item.get("popularity") or 0) > int(existing.get("popularity") or 0):
+            existing["popularity"] = int(item["popularity"])
 
-    for item in itunes_items:
-        upsert(item)
+    # Deezer first (matches @DeezerMusicBot catalog + popularity rank)
     for item in deezer_items:
+        upsert(item)
+    for item in itunes_items:
         upsert(item)
     for item in genius_items:
         upsert(item)
 
     ranked = list(merged_map.values())
     ranked.sort(key=lambda it: _relevance_score(query, it), reverse=True)
-    return ranked[:50]
+    return ranked[:80]
 
 
 @router.get("", response_model=SearchResponse)
@@ -145,9 +152,9 @@ async def search_tracks(
                 return []
 
         itunes_items, deezer_items, genius_items = await asyncio.gather(
-            _safe(search_itunes(query, limit=40), 5.0),
-            _safe(search_deezer(query, limit=40), 5.0),
-            _safe(search_genius(query, limit=15), 4.0),
+            _safe(search_itunes(query, limit=50), 4.5),
+            _safe(search_deezer(query, limit=100), 5.0),
+            _safe(search_genius(query, limit=15), 3.5),
         )
         deduped = _merge_and_rank(query, itunes_items, deezer_items, genius_items)
         if deduped:

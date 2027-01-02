@@ -7,16 +7,20 @@ logger = logging.getLogger(__name__)
 DEEZER_SEARCH_URL = "https://api.deezer.com/search"
 
 
-async def search_deezer(query: str, limit: int = 40) -> list[dict]:
-    """Fast, key-free metadata search reusing keep-alive HTTP connection pool."""
+async def search_deezer(query: str, limit: int = 100) -> list[dict]:
+    """Fast, key-free official Deezer catalog search (same catalog as @DeezerMusicBot)."""
     q = (query or "").strip()
     if not q:
         return []
 
-    params = {"q": q, "limit": limit}
+    params = {"q": q, "limit": min(max(limit, 1), 100)}
     try:
         client = get_http_client()
-        resp = await client.get(DEEZER_SEARCH_URL, params=params)
+        resp = await client.get(
+            DEEZER_SEARCH_URL,
+            params=params,
+            headers={"User-Agent": "FartSounds/1.0"},
+        )
         resp.raise_for_status()
         data = resp.json()
     except Exception as exc:
@@ -51,6 +55,7 @@ async def search_deezer(query: str, limit: int = 40) -> list[dict]:
                 "itunes_id": None,
                 "genius_id": None,
                 "preview_url": item.get("preview") or None,
+                "popularity": int(item.get("rank") or 0),
             }
         )
     return results

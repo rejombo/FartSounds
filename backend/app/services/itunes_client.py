@@ -31,7 +31,16 @@ async def _fetch_itunes_country(
         "limit": limit,
     }
     try:
-        resp = await client.get(ITUNES_SEARCH_URL, params=params)
+        resp = await client.get(
+            ITUNES_SEARCH_URL,
+            params=params,
+            headers={
+                "User-Agent": (
+                    "Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) "
+                    "AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1"
+                )
+            },
+        )
         resp.raise_for_status()
         data = resp.json()
     except Exception as exc:
