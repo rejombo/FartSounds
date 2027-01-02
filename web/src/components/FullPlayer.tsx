@@ -5,6 +5,7 @@ import {
   ChevronDown,
   Download,
   Gauge,
+  Gamepad2,
   GripVertical,
   Headphones,
   ListMusic,
@@ -27,6 +28,7 @@ import { api } from '../lib/api';
 import { formatDuration } from '../lib/format';
 import { usePlayerStore } from '../store/playerStore';
 import { Artwork } from './Artwork';
+import { GeometryDashModal } from './GeometryDashModal';
 import { SpeedSliderSheet } from './SpeedSliderSheet';
 
 type PanelMode = 'player' | 'queue';
@@ -150,6 +152,7 @@ export const FullPlayer: React.FC = () => {
   const [panelMode, setPanelMode] = useState<PanelMode>('player');
   const [speedSheetOpen, setSpeedSheetOpen] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [gdOpen, setGdOpen] = useState(false);
   const [lyricsOpen, setLyricsOpen] = useState(false);
   const [lyrics, setLyrics] = useState<string | null>(null);
   const [syncedRaw, setSyncedRaw] = useState<string | null>(null);
@@ -914,6 +917,18 @@ export const FullPlayer: React.FC = () => {
                     type="button"
                     onClick={() => {
                       setMenuOpen(false);
+                      setGdOpen(true);
+                    }}
+                    className="w-full h-12 px-2 flex items-center gap-3 text-[14px] text-[#EDEDED] active:bg-white/[0.06] rounded"
+                  >
+                    <Gamepad2 className="w-[18px] h-[18px] text-[#1ED760]" strokeWidth={1.6} />
+                    <span>Играть в Geometry Dash</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setMenuOpen(false);
                       handleShareTrack();
                     }}
                     className="w-full h-12 px-2 flex items-center gap-3 text-[14px] text-[#EDEDED] active:bg-white/[0.06] rounded"
@@ -931,6 +946,12 @@ export const FullPlayer: React.FC = () => {
             value={playbackRate}
             onChange={setPlaybackRate}
             onClose={() => setSpeedSheetOpen(false)}
+          />
+
+          <GeometryDashModal
+            open={gdOpen}
+            bpm={metadata?.bpm || 0}
+            onClose={() => setGdOpen(false)}
           />
         </motion.div>
       )}

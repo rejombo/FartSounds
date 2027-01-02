@@ -1,7 +1,6 @@
-import React from 'react';
+import React, { useRef } from 'react';
 import { motion } from 'framer-motion';
-import { Heart, Pause, Play } from 'lucide-react';
-import { api } from '../lib/api';
+import { Pause, Play, SkipBack, SkipForward } from 'lucide-react';
 import { usePlayerStore } from '../store/playerStore';
 import { Artwork } from './Artwork';
 
@@ -11,37 +10,63 @@ export const MiniPlayer: React.FC = () => {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
+  const nextTrack = usePlayerStore((s) => s.nextTrack);
+  const prevTrack = usePlayerStore((s) => s.prevTrack);
   const setExpanded = usePlayerStore((s) => s.setExpanded);
-  const updateTrackLikeLocal = usePlayerStore((s) => s.updateTrackLikeLocal);
   const isPreview = usePlayerStore((s) => s.isPreview);
+
+  const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
+  const swipedRef = useRef(false);
 
   if (!currentTrack) return null;
 
   const progress = duration > 0 ? Math.min(100, (currentTime / duration) * 100) : 0;
 
-  const handleLike = async (e: React.MouseEvent) => {
-    e.stopPropagation();
-    if (isPreview) return;
-    try {
-      const updated = await api.toggleLike(currentTrack.id);
-      updateTrackLikeLocal(currentTrack.id, updated.is_liked);
-    } catch {
-      // ignore
+  const handleTouchStart = (e: React.TouchEvent) => {
+    const touch = e.touches[0];
+    if (!touch) return;
+    touchStartRef.current = { x: touch.clientX, y: touch.clientY, t: Date.now() };
+    swipedRef.current = false;
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent) => {
+    const start = touchStartRef.current;
+    touchStartRef.current = null;
+    if (!start || isPreview) return;
+    const touch = e.changedTouches[0];
+    if (!touch) return;
+
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    const dt = Math.max(1, Date.now() - start.t);
+    const vx = dx / dt;
+    const vy = dy / dt;
+
+    // Horizontal swipe on iPhone -> switch track
+    if (Math.abs(dx) > Math.abs(dy) * 1.25 && (Math.abs(dx) > 48 || Math.abs(vx) > 0.35)) {
+      swipedRef.current = true;
+      if (dx < 0) nextTrack();
+      else prevTrack();
+      return;
+    }
+
+    // Vertical swipe up -> expand FullPlayer
+    if (dy < -36 || vy < -0.3) {
+      swipedRef.current = true;
+      setExpanded(true);
     }
   };
 
   return (
     <motion.div
-      drag={isPreview ? false : 'y'}
-      dragConstraints={{ top: -80, bottom: 0 }}
-      dragElastic={{ top: 0.28, bottom: 0.05 }}
-      onDragEnd={(_, info) => {
-        if (!isPreview && (info.offset.y < -32 || info.velocity.y < -220)) {
-          setExpanded(true);
-        }
-      }}
       whileTap={{ scale: 0.99 }}
+      onTouchStart={handleTouchStart}
+      onTouchEnd={handleTouchEnd}
       onClick={() => {
+        if (swipedRef.current) {
+          swipedRef.current = false;
+          return;
+        }
         if (isPreview) togglePlay();
         else setExpanded(true);
       }}
@@ -50,7 +75,7 @@ export const MiniPlayer: React.FC = () => {
         bottom: 'calc(var(--tabbar-height) + var(--safe-bottom) + 8px)',
       }}
     >
-      <div className="h-14 px-2 flex items-center gap-3">
+      <div className="h-14 px-2 flex items-center gap-2.5">
         <Artwork
           src={currentTrack.cover_url}
           alt={currentTrack.title}
@@ -71,29 +96,35 @@ export const MiniPlayer: React.FC = () => {
           {!isPreview && (
             <button
               type="button"
-              onClick={handleLike}
-              className="w-10 h-10 rounded-full flex items-center justify-center active:bg-white/10 transition-colors"
-              aria-label="Нравится"
+              onClick={prevTrack}
+              className="w-9 h-10 rounded flex items-center justify-center text-[#EDEDED] active:bg-white/10 transition-colors"
+              aria-label="Предыдущий трек"
             >
-              <Heart
-                className={`w-[19px] h-[19px] ${
-                  currentTrack.is_liked ? 'fill-[#1ed760] text-[#1ed760]' : 'text-white/80'
-                }`}
-              />
+              <SkipBack className="w-[18px] h-[18px] fill-[#EDEDED]" />
             </button>
           )}
           <button
             type="button"
             onClick={() => togglePlay()}
-            className="w-11 h-11 rounded-full flex items-center justify-center text-white active:bg-white/10 transition-colors"
+            className="w-10 h-10 rounded flex items-center justify-center text-[#EDEDED] active:bg-white/10 transition-colors"
             aria-label={isPlaying ? 'Пауза' : 'Воспроизвести'}
           >
             {isPlaying ? (
-              <Pause className="w-[22px] h-[22px] fill-white" />
+              <Pause className="w-5 h-5 fill-[#EDEDED]" />
             ) : (
-              <Play className="w-[22px] h-[22px] fill-white ml-0.5" />
+              <Play className="w-5 h-5 fill-[#EDEDED] ml-0.5" />
             )}
           </button>
+          {!isPreview && (
+            <button
+              type="button"
+              onClick={nextTrack}
+              className="w-9 h-10 rounded flex items-center justify-center text-[#EDEDED] active:bg-white/10 transition-colors"
+              aria-label="Следующий трек"
+            >
+              <SkipForward className="w-[18px] h-[18px] fill-[#EDEDED]" />
+            </button>
+          )}
         </div>
       </div>
 

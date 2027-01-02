@@ -15,7 +15,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.entities import Track, User, UserLibrary
 from app.services import telegram_service
-from app.services.deezer_client import search_deezer
+from app.services.deezer_client import fetch_deezer_track_metadata
 from app.services.track_matching import compute_track_hash
 
 router = APIRouter(prefix="/api/telegram", tags=["telegram"])
@@ -246,21 +246,16 @@ async def telegram_webhook(
                 await db.execute(select(Track).where(Track.track_hash == track_hash))
             ).scalar_one_or_none()
 
-        # Best-effort authoritative metadata enrichment from Deezer Public API
+        # Best-effort authoritative metadata + high-res cover enrichment from Deezer API
         enriched_album: Optional[str] = None
         enriched_cover: Optional[str] = None
         try:
-            hits = await asyncio.wait_for(search_deezer(f"{artist} {title}", limit=5), timeout=3.5)
-            if hits:
-                best = hits[0]
-                if artist == "Unknown Artist" and best.get("artist"):
-                    artist = best["artist"]
-                if (not title or title == "Untitled Track") and best.get("title"):
-                    title = best["title"]
-                enriched_album = best.get("album")
-                enriched_cover = best.get("cover_url")
-                if duration_sec <= 0 and best.get("duration_sec"):
-                    duration_sec = int(best["duration_sec"])
+            meta = await asyncio.wait_for(
+                fetch_deezer_track_metadata(artist, title), timeout=4.5
+            )
+            if meta:
+                enriched_album = meta.get("album")
+                enriched_cover = meta.get("cover_url")
         except Exception:
             pass
 
@@ -282,9 +277,9 @@ async def telegram_webhook(
             await db.flush()
             track.audio_path = f"{track.id}{ext}"
         else:
-            if not track.album and enriched_album:
+            if enriched_album and not track.album:
                 track.album = enriched_album
-            if not track.cover_url and enriched_cover:
+            if enriched_cover:
                 track.cover_url = enriched_cover
             if not track.duration_sec and duration_sec > 0:
                 track.duration_sec = duration_sec

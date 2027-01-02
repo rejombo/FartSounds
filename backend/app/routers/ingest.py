@@ -10,6 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.core.config import get_settings
 from app.core.database import get_db
 from app.models.entities import Track, User, UserLibrary
+from app.services.deezer_client import fetch_deezer_track_metadata
 from app.services.storage import storage_service
 from app.services.track_matching import compute_track_hash
 
@@ -118,11 +119,26 @@ async def ingest_track(
             await db.execute(select(Track).where(Track.track_hash == track_hash))
         ).scalar_one_or_none()
 
+    # Best-effort authoritative metadata + high-res cover enrichment from Deezer API
+    enriched_album: Optional[str] = None
+    enriched_cover: Optional[str] = None
+    try:
+        meta = await asyncio.wait_for(
+            fetch_deezer_track_metadata(artist, title), timeout=4.5
+        )
+        if meta:
+            enriched_album = meta.get("album")
+            enriched_cover = meta.get("cover_url")
+    except Exception:
+        pass
+
     if not track:
         track = Track(
             track_hash=track_hash,
             title=title,
             artist=artist,
+            album=enriched_album,
+            cover_url=enriched_cover,
             duration_sec=duration_sec,
             file_size=file_size,
             telegram_file_id=telegram_file_id,
@@ -133,6 +149,10 @@ async def ingest_track(
         db.add(track)
         await db.flush()
     else:
+        if enriched_album and not track.album:
+            track.album = enriched_album
+        if enriched_cover:
+            track.cover_url = enriched_cover
         if telegram_file_id and not track.telegram_file_id:
             track.telegram_file_id = telegram_file_id
         if telegram_chat_id and not track.telegram_chat_id:
