@@ -263,8 +263,6 @@ async def add_track(
     await db.refresh(lib)
     await db.refresh(job)
 
-    await _enqueue_job(background_tasks, track.id, job.id)
-
     if current_user.telegram_chat_id:
         inline_query = f"@DeezerMusicBot {track.artist} {track.title}".strip()
         msg_text = (
@@ -278,6 +276,13 @@ async def add_track(
             None,
             "HTML",
         )
+        return AddTrackResponse(
+            state="processing",
+            track=serialize_track(track, lib),
+            job=_serialize_job(job, track),
+        )
+
+    await _enqueue_job(background_tasks, track.id, job.id)
 
     return AddTrackResponse(
         state="processing",

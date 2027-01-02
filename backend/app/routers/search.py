@@ -12,8 +12,6 @@ from app.core.deps import get_current_user
 from app.models.entities import Track, User, UserLibrary
 from app.schemas.dto import SearchResponse, SearchResultItem
 from app.services.deezer_client import search_deezer
-from app.services.genius_client import search_genius
-from app.services.itunes_client import search_itunes
 from app.services.track_matching import compute_track_hash, normalize_text
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -144,19 +142,12 @@ async def search_tracks(
     cache_hit = deduped is not None
 
     if deduped is None:
-        async def _safe(coro, timeout_sec: float = 5.0) -> list[dict]:
-            try:
-                return await asyncio.wait_for(coro, timeout=timeout_sec)
-            except Exception as exc:
-                logger.warning("Search provider timed out or failed: %s", exc)
-                return []
-
-        itunes_items, deezer_items, genius_items = await asyncio.gather(
-            _safe(search_itunes(query, limit=50), 4.5),
-            _safe(search_deezer(query, limit=100), 5.0),
-            _safe(search_genius(query, limit=15), 3.5),
-        )
-        deduped = _merge_and_rank(query, itunes_items, deezer_items, genius_items)
+        try:
+            deezer_items = await asyncio.wait_for(search_deezer(query, limit=100), timeout=6.0)
+        except Exception as exc:
+            logger.warning("Deezer search timed out or failed: %s", exc)
+            deezer_items = []
+        deduped = _merge_and_rank(query, [], deezer_items, [])
         if deduped:
             _cache_set(cache_key, deduped)
 

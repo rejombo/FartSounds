@@ -1,3 +1,4 @@
+import asyncio
 import hmac
 from pathlib import Path
 import re
@@ -14,6 +15,7 @@ from app.core.database import get_db
 from app.core.deps import get_current_user
 from app.models.entities import Track, User, UserLibrary
 from app.services import telegram_service
+from app.services.deezer_client import search_deezer
 from app.services.track_matching import compute_track_hash
 
 router = APIRouter(prefix="/api/telegram", tags=["telegram"])
@@ -179,7 +181,7 @@ async def telegram_webhook(
                 await telegram_service.send_text_message(
                     chat_id,
                     f"✅ Аккаунт FartSounds ({user.username}) привязан!\n\n"
-                    "Отправь мне любой аудиофайл — я сразу добавлю его в твою медиатеку.",
+                    "Отправь мне любой аудиофайл — я сразу добавлю его в твою аудиотеку.",
                 )
             else:
                 await telegram_service.send_text_message(
@@ -189,7 +191,7 @@ async def telegram_webhook(
         else:
             await telegram_service.send_text_message(
                 chat_id,
-                "Привет! Привяжи аккаунт через «Профиль» в FartSounds и отправляй мне аудиофайлы — они сразу появятся в твоей медиатеке.",
+                "Привет! Привяжи аккаунт через «Профиль» в FartSounds и отправляй мне аудиофайлы — они сразу появятся в твоей аудиотеке.",
             )
         return {"ok": True}
 
@@ -244,11 +246,31 @@ async def telegram_webhook(
                 await db.execute(select(Track).where(Track.track_hash == track_hash))
             ).scalar_one_or_none()
 
+        # Best-effort authoritative metadata enrichment from Deezer Public API
+        enriched_album: Optional[str] = None
+        enriched_cover: Optional[str] = None
+        try:
+            hits = await asyncio.wait_for(search_deezer(f"{artist} {title}", limit=5), timeout=3.5)
+            if hits:
+                best = hits[0]
+                if artist == "Unknown Artist" and best.get("artist"):
+                    artist = best["artist"]
+                if (not title or title == "Untitled Track") and best.get("title"):
+                    title = best["title"]
+                enriched_album = best.get("album")
+                enriched_cover = best.get("cover_url")
+                if duration_sec <= 0 and best.get("duration_sec"):
+                    duration_sec = int(best["duration_sec"])
+        except Exception:
+            pass
+
         if not track:
             track = Track(
                 track_hash=track_hash,
                 title=title[:255],
                 artist=artist[:255],
+                album=enriched_album,
+                cover_url=enriched_cover,
                 duration_sec=duration_sec,
                 file_size=file_size,
                 telegram_file_id=file_id,
@@ -260,6 +282,12 @@ async def telegram_webhook(
             await db.flush()
             track.audio_path = f"{track.id}{ext}"
         else:
+            if not track.album and enriched_album:
+                track.album = enriched_album
+            if not track.cover_url and enriched_cover:
+                track.cover_url = enriched_cover
+            if not track.duration_sec and duration_sec > 0:
+                track.duration_sec = duration_sec
             if not track.telegram_file_id:
                 track.telegram_file_id = file_id
                 track.telegram_chat_id = chat_id
@@ -282,13 +310,13 @@ async def telegram_webhook(
         await db.commit()
         await telegram_service.send_text_message(
             chat_id,
-            f"✅ Добавлено в медиатеку: {track.artist} — {track.title}",
+            f"✅ Добавлено в аудиотеку: {track.artist} — {track.title}",
         )
         return {"ok": True}
 
     # 3. Any other message
     await telegram_service.send_text_message(
         chat_id,
-        "Отправь мне аудиофайл (MP3 / M4A / FLAC / OGG), и я добавлю его в твою медиатеку FartSounds.",
+        "Отправь мне аудиофайл (MP3 / M4A / FLAC / OGG), и я добавлю его в твою аудиотеку FartSounds.",
     )
     return {"ok": True}

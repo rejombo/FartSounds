@@ -32,16 +32,19 @@ export const MiniPlayer: React.FC = () => {
 
   return (
     <motion.div
-      drag="y"
+      drag={isPreview ? false : 'y'}
       dragConstraints={{ top: -80, bottom: 0 }}
       dragElastic={{ top: 0.28, bottom: 0.05 }}
       onDragEnd={(_, info) => {
-        if (info.offset.y < -32 || info.velocity.y < -220) {
+        if (!isPreview && (info.offset.y < -32 || info.velocity.y < -220)) {
           setExpanded(true);
         }
       }}
       whileTap={{ scale: 0.99 }}
-      onClick={() => setExpanded(true)}
+      onClick={() => {
+        if (isPreview) togglePlay();
+        else setExpanded(true);
+      }}
       className="fixed left-2 right-2 z-40 rounded overflow-hidden border border-white/[0.08] bg-[#181818] no-select cursor-pointer max-w-2xl mx-auto"
       style={{
         bottom: 'calc(var(--tabbar-height) + var(--safe-bottom) + 8px)',
