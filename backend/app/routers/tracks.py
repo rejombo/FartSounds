@@ -76,6 +76,7 @@ async def get_library(
         .where(UserLibrary.user_id == current_user.id)
     )
 
+    stmt = stmt.where(Track.status == "ready")
     if filter == "liked":
         stmt = stmt.where(UserLibrary.is_liked.is_(True))
     elif filter == "recent":
@@ -173,43 +174,22 @@ async def add_track(
             await db.execute(select(Track).where(Track.itunes_id == payload.itunes_id))
         ).scalar_one_or_none()
 
-    created_new = False
-    if not track:
-        track = Track(
-            track_hash=track_hash,
-            title=payload.title.strip(),
-            artist=payload.artist.strip(),
-            album=payload.album.strip() if payload.album else None,
-            duration_sec=payload.duration_sec,
-            cover_url=payload.cover_url,
-            dominant_color=payload.dominant_color,
-            itunes_id=payload.itunes_id,
-            genius_id=payload.genius_id,
-            status="queued",
-        )
-        db.add(track)
-        await db.flush()
-        created_new = True
-
-    # Ensure link in current user's library
-    lib = (
-        await db.execute(
-            select(UserLibrary).where(
-                UserLibrary.user_id == current_user.id,
-                UserLibrary.track_id == track.id,
+    # If already ready in shared catalog — instant add to library
+    if track and track.status == "ready":
+        lib = (
+            await db.execute(
+                select(UserLibrary).where(
+                    UserLibrary.user_id == current_user.id,
+                    UserLibrary.track_id == track.id,
+                )
             )
-        )
-    ).scalar_one_or_none()
-    if not lib:
-        lib = UserLibrary(user_id=current_user.id, track_id=track.id)
-        db.add(lib)
-
-    # If already ready in shared catalog — instant add without reprocessing
-    if track.status == "ready" and not created_new:
+        ).scalar_one_or_none()
+        if not lib:
+            lib = UserLibrary(user_id=current_user.id, track_id=track.id)
+            db.add(lib)
         await db.commit()
         await db.refresh(track)
         await db.refresh(lib)
-        # Instantly forward to user's Telegram DM if linked and backed up in Telegram
         if current_user.telegram_chat_id and track.telegram_file_id:
             background_tasks.add_task(
                 telegram_service.resend_audio_by_file_id,
@@ -221,46 +201,17 @@ async def add_track(
             )
         return AddTrackResponse(state="added", track=serialize_track(track, lib))
 
-    # Avoid duplicate active jobs for this track/user
-    active_job = (
-        await db.execute(
-            select(TrackJob).where(
-                TrackJob.user_id == current_user.id,
-                TrackJob.track_id == track.id,
-                TrackJob.status.in_(["queued", "matching", "processing"]),
-            )
-        )
-    ).scalar_one_or_none()
-
-    if active_job:
-        await db.commit()
-        return AddTrackResponse(
-            state="processing",
-            track=serialize_track(track, lib),
-            job=_serialize_job(active_job, track),
-        )
-
+    # Not in catalog yet — do NOT create queued tracks or TrackJobs.
+    # Send @DeezerMusicBot copy command to user's Telegram DM so they send the real audio file.
     if not current_user.telegram_chat_id:
-        await db.rollback()
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="Сначала привяжи Telegram в разделе «Профиль», чтобы переносить треки через бота",
         )
 
-    track.status = "queued"
-    job = TrackJob(
-        user_id=current_user.id,
-        track_id=track.id,
-        status="queued",
-        progress_pct=5,
-    )
-    db.add(job)
-    await db.commit()
-    await db.refresh(track)
-    await db.refresh(lib)
-    await db.refresh(job)
-
-    inline_query = f"@DeezerMusicBot {track.artist} {track.title}".strip()
+    title = payload.title.strip()
+    artist = payload.artist.strip()
+    inline_query = f"@DeezerMusicBot {artist} {title}".strip()
     msg_text = (
         "Скопируй, выбери трек и отправь мне:\n"
         f"<code>{html.escape(inline_query)}</code>"
@@ -273,11 +224,18 @@ async def add_track(
         "HTML",
     )
 
-    return AddTrackResponse(
-        state="processing",
-        track=serialize_track(track, lib),
-        job=_serialize_job(job, track),
+    dummy_track = Track(
+        id=f"pending-{track_hash[:12]}",
+        track_hash=track_hash,
+        title=title,
+        artist=artist,
+        album=payload.album.strip() if payload.album else None,
+        duration_sec=payload.duration_sec,
+        cover_url=payload.cover_url,
+        dominant_color=payload.dominant_color,
+        status="ready",
     )
+    return AddTrackResponse(state="processing", track=serialize_track(dummy_track, None))
 
 
 @router.get("/{track_id}", response_model=TrackOut)

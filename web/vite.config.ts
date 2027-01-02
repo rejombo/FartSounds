@@ -12,8 +12,8 @@ export default defineConfig({
         name: 'FartSounds',
         short_name: 'FartSounds',
         description: 'Личная музыкальная медиатека и стриминг',
-        theme_color: '#09090c',
-        background_color: '#09090c',
+        theme_color: '#121212',
+        background_color: '#121212',
         display: 'standalone',
         orientation: 'portrait',
         scope: '/',
@@ -34,6 +34,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        skipWaiting: true,
+        clientsClaim: true,
+        cleanupOutdatedCaches: true,
         globPatterns: ['**/*.{js,css,html,ico,png,svg,woff2}'],
         navigateFallback: '/index.html',
         // Crucial for iOS Safari: NEVER intercept or cache audio Range requests
