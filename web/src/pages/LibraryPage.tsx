@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { ArrowLeft, Disc3, Plus, Search, Trash2, X } from 'lucide-react';
+import { ArrowLeft, Disc3, Heart, Play, Plus, Search, Trash2, X } from 'lucide-react';
 import { AddToPlaylistModal } from '../components/AddToPlaylistModal';
 import { Artwork } from '../components/Artwork';
 import { PullToRefresh } from '../components/PullToRefresh';
@@ -179,26 +179,46 @@ export const LibraryPage: React.FC = () => {
   }
 
   return (
-    <div className="h-full flex flex-col max-w-2xl mx-auto">
+    <div
+      className="h-full flex flex-col max-w-2xl mx-auto"
+      style={{
+        background: 'linear-gradient(180deg, #144024 0%, #121212 28%)',
+      }}
+    >
       <header
         className="px-4 pb-3 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
         <div className="flex items-center justify-between mb-3">
-          <h1 className="text-[30px] font-bold tracking-[-0.03em] text-white">Медиатека</h1>
-          {filter === 'playlists' && (
-            <button
-              type="button"
-              onClick={() => setCreatingPlaylist((v) => !v)}
-              className="w-11 h-11 rounded-full bg-white/[0.07] flex items-center justify-center text-white active:bg-white/15"
-              aria-label="Новый плейлист"
-            >
-              <Plus className="w-5 h-5" />
-            </button>
-          )}
+          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white">Медиатека</h1>
+          <div className="flex items-center gap-2">
+            {filter !== 'playlists' && filteredTracks.some((t) => t.status === 'ready') && (
+              <button
+                type="button"
+                onClick={() => {
+                  const first = filteredTracks.find((t) => t.status === 'ready');
+                  if (first) playTrack(first, filteredTracks);
+                }}
+                className="w-11 h-11 rounded-full bg-[#1ed760] flex items-center justify-center text-black shadow-lg active:scale-95 transition-transform"
+                aria-label="Слушать всё"
+              >
+                <Play className="w-5 h-5 fill-black ml-0.5" />
+              </button>
+            )}
+            {filter === 'playlists' && (
+              <button
+                type="button"
+                onClick={() => setCreatingPlaylist((v) => !v)}
+                className="w-11 h-11 rounded-full bg-white/10 flex items-center justify-center text-white active:bg-white/20"
+                aria-label="Новый плейлист"
+              >
+                <Plus className="w-5 h-5" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Filter Pills */}
+        {/* Spotify-style Filter Pills */}
         <div className="flex gap-2 overflow-x-auto no-scrollbar pb-1">
           {(
             [
@@ -212,10 +232,10 @@ export const LibraryPage: React.FC = () => {
               key={key}
               type="button"
               onClick={() => setFilter(key)}
-              className={`h-9 px-4 rounded-full text-[13.5px] font-medium whitespace-nowrap transition-colors shrink-0 ${
+              className={`h-8 px-4 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 ${
                 filter === key
-                  ? 'bg-[#ff375f] text-white'
-                  : 'bg-white/[0.07] text-white/70 active:bg-white/12'
+                  ? 'bg-[#1ed760] text-black font-semibold'
+                  : 'bg-[#232323] text-white active:bg-[#333333]'
               }`}
             >
               {label}
@@ -223,22 +243,54 @@ export const LibraryPage: React.FC = () => {
           ))}
         </div>
 
+        {/* Quick 2-col Spotify Shortcuts Grid */}
+        {filter === 'all' && !localQuery && (libraryQuery.data || []).length > 0 && (
+          <div className="grid grid-cols-2 gap-2 mt-3">
+            <button
+              type="button"
+              onClick={() => setFilter('liked')}
+              className="h-12 rounded-md bg-[#282828]/85 flex items-center gap-2.5 overflow-hidden active:bg-[#383838] transition-colors pr-2"
+            >
+              <div className="w-12 h-12 bg-gradient-to-br from-[#450af5] to-[#1ed760] flex items-center justify-center shrink-0">
+                <Heart className="w-5 h-5 fill-white text-white" />
+              </div>
+              <span className="text-[13px] font-semibold text-white truncate">Любимые</span>
+            </button>
+            {(libraryQuery.data || []).slice(0, 3).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                onClick={() => playTrack(t, filteredTracks)}
+                className="h-12 rounded-md bg-[#282828]/85 flex items-center gap-2.5 overflow-hidden active:bg-[#383838] transition-colors pr-2 text-left"
+              >
+                <Artwork
+                  src={t.cover_url}
+                  alt={t.title}
+                  sizeClass="w-12 h-12"
+                  roundedClass="rounded-none"
+                />
+                <span className="text-[12.5px] font-semibold text-white truncate">{t.title}</span>
+              </button>
+            ))}
+          </div>
+        )}
+
         {/* Local quick filter */}
         {filter !== 'playlists' && (
           <div className="relative mt-3">
-            <Search className="w-4 h-4 text-white/40 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#b3b3b3] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
-              placeholder="Фильтр по медиатеке"
-              className="w-full h-10 pl-10 pr-9 rounded-xl bg-white/[0.06] border border-white/[0.08] text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-white/25"
+              placeholder="Поиск в медиатеке"
+              className="w-full h-10 pl-10 pr-9 rounded-md bg-[#242424] text-[16px] text-white placeholder:text-[#b3b3b3] focus:outline-none focus:ring-1 focus:ring-white/30"
             />
             {localQuery && (
               <button
                 type="button"
                 onClick={() => setLocalQuery('')}
-                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-white/45"
+                className="absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 flex items-center justify-center text-[#b3b3b3]"
               >
                 <X className="w-4 h-4" />
               </button>
