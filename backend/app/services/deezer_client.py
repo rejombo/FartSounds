@@ -73,6 +73,7 @@ async def search_deezer(query: str, limit: int = 100) -> list[dict]:
                 "popularity": int(item.get("rank") or 0),
                 "deezer_id": int(item.get("id") or 0) or None,
                 "album_id": int(album_obj.get("id") or 0) or None,
+                "source": "deezer",
             }
         )
     return results
@@ -166,7 +167,18 @@ async def fetch_deezer_track_metadata(artist: str, title: str) -> Optional[dict]
     except Exception as exc:
         logger.warning("Deezer track metadata fetch failed: %s", exc)
 
-    # Fallback 1: iTunes Search API (cover + album + release_date + genre)
+    # Fallback 1: SoundCloud Search API (great for remixes, phonk, underground & crisp t500x500 covers)
+    if not result.get("cover_url"):
+        try:
+            from app.services.soundcloud_client import search_soundcloud
+
+            sc_hits = await search_soundcloud(q, limit=3)
+            if sc_hits and sc_hits[0].get("cover_url"):
+                result["cover_url"] = sc_hits[0]["cover_url"]
+        except Exception:
+            pass
+
+    # Fallback 2: iTunes Search API (cover + album + release_date + genre)
     if not result.get("cover_url") or not result.get("album") or not result.get("release_date"):
         try:
             from app.services.itunes_client import search_itunes

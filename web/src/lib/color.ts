@@ -1,6 +1,8 @@
+import { proxiedCoverUrl } from '../components/Artwork';
+
 /**
  * Computes a muted ambient color from artwork URL or falls back to a deterministic hue.
- * Works safely even when external image CORS headers restrict canvas pixel access.
+ * Routes external covers via same-origin proxy so canvas pixel reading succeeds cleanly.
  */
 export function hashToGlowColor(seed: string): string {
   let hash = 0;
@@ -68,6 +70,6 @@ export function extractDominantColorFromImage(url: string): Promise<string | nul
       }
     };
     img.onerror = () => resolve(null);
-    img.src = url;
+    img.src = proxiedCoverUrl(url) || url;
   });
 }

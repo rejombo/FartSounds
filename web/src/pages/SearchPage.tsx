@@ -1,6 +1,19 @@
 import React, { useEffect, useState } from 'react';
+import { motion } from 'framer-motion';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Check, Loader2, Play, Plus, Search, X } from 'lucide-react';
+
+const SoundCloudBadge: React.FC = () => (
+  <span
+    title="SoundCloud"
+    className="inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[4px] bg-[#FF5500]/15 border border-[#FF5500]/40 text-[#FF6A1F] text-[10px] font-semibold leading-none shrink-0"
+  >
+    <svg viewBox="0 0 24 14" className="w-3.5 h-2 fill-current" aria-hidden="true">
+      <path d="M1 9.5a.9.9 0 0 1-1-.9V7a.9.9 0 1 1 1.8 0v1.6a.9.9 0 0 1-.8.9Zm2.6.9a.9.9 0 0 1-1-.9V5.4a.9.9 0 1 1 1.8 0v4.1a.9.9 0 0 1-.8.9Zm2.6 0a.9.9 0 0 1-1-.9V3.9a.9.9 0 1 1 1.8 0v5.6a.9.9 0 0 1-.8.9Zm2.6 0a.9.9 0 0 1-1-.9V2.8a.9.9 0 1 1 1.8 0v6.7a.9.9 0 0 1-.8.9Zm3.3 0a1 1 0 0 1-.9-.9V2.1a5 5 0 0 1 8.4 2.8A3.3 3.3 0 0 1 20.5 11h-8.4v-.6Z" />
+    </svg>
+    SC
+  </span>
+);
 import { Artwork } from '../components/Artwork';
 import { api } from '../lib/api';
 import { formatDuration } from '../lib/format';
@@ -189,10 +202,14 @@ export const SearchPage: React.FC = () => {
               const isAdding = addingHash === item.track_hash;
               const isInLib = item.state === 'in_library';
               const isShared = item.state === 'in_shared_catalog';
+              const isSoundCloud = item.source === 'soundcloud';
 
               return (
-                <div
-                  key={`${item.track_hash}-${item.itunes_id || item.genius_id || ''}`}
+                <motion.div
+                  key={`${item.source || 'dz'}-${item.track_hash}-${item.itunes_id || item.genius_id || ''}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
                   className="flex items-center gap-3 px-4 py-2.5 min-h-[68px] active:bg-[#242424] transition-colors"
                 >
                   <button
@@ -216,12 +233,15 @@ export const SearchPage: React.FC = () => {
                     className="flex-1 min-w-0 cursor-pointer"
                     onClick={() => handleQuickListen(item)}
                   >
-                    <div className="text-[15.5px] font-medium text-white truncate">
-                      {item.title}
+                    <div className="flex items-center gap-1.5 min-w-0">
+                      <span className="text-[15.5px] font-medium text-white truncate">
+                        {item.title}
+                      </span>
+                      {isSoundCloud && <SoundCloudBadge />}
                     </div>
                     <div className="text-[13px] text-white/55 truncate mt-0.5">
                       {item.artist}
-                      {item.album ? ` • ${item.album}` : ''}
+                      {item.album && item.album !== 'SoundCloud' ? ` • ${item.album}` : ''}
                     </div>
                     {item.duration_sec > 0 && (
                       <div className="text-[11.5px] text-white/35 tabular-nums mt-0.5">
@@ -254,7 +274,7 @@ export const SearchPage: React.FC = () => {
                       <Plus className="w-5 h-5" />
                     )}
                   </button>
-                </div>
+                </motion.div>
               );
             })}
           </div>

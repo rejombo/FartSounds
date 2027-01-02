@@ -47,6 +47,7 @@ export interface SearchResultItem {
   state: CatalogState;
   existing_track_id: string | null;
   stream_url: string | null;
+  source?: 'deezer' | 'soundcloud' | string | null;
 }
 
 export interface SearchResponse {

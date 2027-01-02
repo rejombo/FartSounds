@@ -98,6 +98,7 @@ class SearchResultItem(BaseModel):
     state: CatalogState
     existing_track_id: Optional[str] = None
     stream_url: Optional[str] = None
+    source: Optional[str] = None
 
 
 class SearchResponse(BaseModel):

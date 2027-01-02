@@ -4,6 +4,7 @@ import { Flag, Pause, Play, RotateCcw, X } from 'lucide-react';
 import { api, buildStreamUrl } from '../lib/api';
 import { getOfflineTrackBlob } from '../lib/offlineCache';
 import { getLiveAudioTime, usePlayerStore } from '../store/playerStore';
+import { Artwork } from './Artwork';
 import {
   BeatMap,
   createInitialPlayerState,
@@ -17,7 +18,6 @@ import {
   PLAYFIELD_HEIGHT,
   PLAYER_SIZE,
   PlayerSimState,
-  SectionKind,
   SpeedMultiplier,
   stepPlayer,
   TILE_SIZE,
@@ -47,6 +47,11 @@ interface TrailPoint {
   y: number;
 }
 
+interface LrcLine {
+  timeSec: number;
+  text: string;
+}
+
 const MODE_LABEL: Record<GameMode, string> = {
   cube: 'CUBE',
   ship: 'SHIP',
@@ -57,11 +62,51 @@ const MODE_LABEL: Record<GameMode, string> = {
 
 const MODE_HINT: Record<GameMode, string> = {
   cube: 'Тап / Пробел — прыжок и сферы',
-  ship: 'Зажми — набор высоты, отпусти — снижение',
-  ball: 'Тап — смена гравитации пол / потолок',
-  ufo: 'Тап — короткий рывок вверх в воздухе',
-  wave: 'Зажми — вверх по диагонали, отпусти — вниз',
+  ship: 'Зажми — вверх, отпусти — вниз',
+  ball: 'Тап — смена гравитации',
+  ufo: 'Тап — рывок вверх',
+  wave: 'Зажми — вверх, отпусти — вниз',
 };
+
+function parseLrc(lrc: string): LrcLine[] {
+  const lines: LrcLine[] = [];
+  const regex = /\[(\d{1,2}):(\d{2})(?:\.(\d{1,3}))?\]\s*(.*)/;
+  for (const raw of lrc.split('\n')) {
+    const match = raw.match(regex);
+    if (!match) continue;
+    const min = parseInt(match[1], 10);
+    const sec = parseInt(match[2], 10);
+    const fracRaw = match[3] || '0';
+    const frac = parseInt(fracRaw.padEnd(3, '0').slice(0, 3), 10) / 1000;
+    const text = match[4].trim();
+    if (!text) continue;
+    lines.push({ timeSec: min * 60 + sec + frac, text });
+  }
+  return lines.sort((a, b) => a.timeSec - b.timeSec);
+}
+
+function wrapCanvasText(
+  ctx: CanvasRenderingContext2D,
+  text: string,
+  maxWidth: number,
+  maxLines = 2,
+): string[] {
+  const words = text.split(/\s+/).filter(Boolean);
+  const out: string[] = [];
+  let line = '';
+  for (const word of words) {
+    const test = line ? `${line} ${word}` : word;
+    if (ctx.measureText(test).width <= maxWidth) {
+      line = test;
+    } else {
+      if (line) out.push(line);
+      line = word;
+      if (out.length >= maxLines - 1) break;
+    }
+  }
+  if (line && out.length < maxLines) out.push(line);
+  return out;
+}
 
 function resolveStateAtWorldX(
   objects: readonly LevelObject[],
@@ -85,20 +130,16 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
   const seekTo = usePlayerStore((s) => s.seekTo);
 
   const [resolvedBpm, setResolvedBpm] = useState(bpm >= 60 && bpm <= 210 ? bpm : 128);
-  const [hasRealBpm, setHasRealBpm] = useState(bpm >= 60 && bpm <= 210);
   const [decodedBeatMap, setDecodedBeatMap] = useState<BeatMap | null>(null);
+
+  // Lyrics stored in ref for zero-re-render 60/120fps canvas karaoke rendering
+  const lyricsRef = useRef<LrcLine[]>([]);
 
   // Zero-lag direct DOM HUD refs (never call setState inside requestAnimationFrame!)
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const pctTextRef = useRef<HTMLSpanElement | null>(null);
-  const attemptRef = useRef<HTMLSpanElement | null>(null);
-  const bestRef = useRef<HTMLSpanElement | null>(null);
-  const modeRef = useRef<HTMLSpanElement | null>(null);
-  const speedRef = useRef<HTMLSpanElement | null>(null);
-  const sectionRef = useRef<HTMLSpanElement | null>(null);
   const hintRef = useRef<HTMLDivElement | null>(null);
-  const validatorRef = useRef<HTMLSpanElement | null>(null);
 
   const inputRef = useRef({
     holding: false,
@@ -114,15 +155,11 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     invulnTimer: number;
     crashTimer: number;
     flashAlpha: number;
-    attempt: number;
-    bestPct: number;
     lastCheckpointX: number;
     particles: Particle[];
     waveTrail: TrailPoint[];
     lastDisplayedPct: number;
     lastDisplayedMode: string;
-    lastDisplayedSpeed: string;
-    lastDisplayedSection: string;
   }>({
     player: createInitialPlayerState(0, 'cube', 1),
     usedIds: new Set<string>(),
@@ -131,34 +168,27 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     invulnTimer: 0,
     crashTimer: 0,
     flashAlpha: 0,
-    attempt: 1,
-    bestPct: 0,
     lastCheckpointX: 0,
     particles: [],
     waveTrail: [],
     lastDisplayedPct: -1,
     lastDisplayedMode: '',
-    lastDisplayedSpeed: '',
-    lastDisplayedSection: '',
   });
 
+  // Resolve BPM metadata
   useEffect(() => {
     if (!open || !currentTrack) return;
     if (bpm >= 60 && bpm <= 210) {
       setResolvedBpm(bpm);
-      setHasRealBpm(true);
       return;
     }
     let cancelled = false;
     setResolvedBpm(128);
-    setHasRealBpm(false);
     api
       .getTrackMetadata(currentTrack.id)
       .then((m) => {
-        if (cancelled) return;
-        if (m.bpm && m.bpm >= 60 && m.bpm <= 210) {
+        if (!cancelled && m.bpm && m.bpm >= 60 && m.bpm <= 210) {
           setResolvedBpm(m.bpm);
-          setHasRealBpm(true);
         }
       })
       .catch(() => {});
@@ -166,6 +196,87 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       cancelled = true;
     };
   }, [open, currentTrack?.id, bpm]);
+
+  // Fetch synced karaoke lyrics for background rendering (layer BELOW all obstacles!)
+  useEffect(() => {
+    if (!open || !currentTrack) {
+      lyricsRef.current = [];
+      return;
+    }
+    const isPreview = usePlayerStore.getState().isPreview;
+    if (isPreview) {
+      lyricsRef.current = [];
+      return;
+    }
+    let cancelled = false;
+    lyricsRef.current = [];
+    api
+      .getLyrics(currentTrack.id)
+      .then((res) => {
+        if (cancelled) return;
+        if (res.synced_lyrics) {
+          lyricsRef.current = parseLrc(res.synced_lyrics);
+        } else if (res.lyrics_text) {
+          // Evenly space plain lyrics over track duration as gentle fallback
+          const plainLines = res.lyrics_text
+            .split('\n')
+            .map((l) => l.trim())
+            .filter(Boolean);
+          const dur = Math.max(30, usePlayerStore.getState().duration || currentTrack.duration_sec || 180);
+          if (plainLines.length > 0) {
+            const step = (dur * 0.88) / plainLines.length;
+            lyricsRef.current = plainLines.map((text, idx) => ({
+              timeSec: 4 + idx * step,
+              text,
+            }));
+          }
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [open, currentTrack?.id]);
+
+  // Real waveform Drop & Beat Map decoding in background
+  useEffect(() => {
+    if (!open || !currentTrack) {
+      setDecodedBeatMap(null);
+      return;
+    }
+    if (usePlayerStore.getState().isPreview) {
+      setDecodedBeatMap(null);
+      return;
+    }
+    let cancelled = false;
+    const ac = new AbortController();
+    setDecodedBeatMap(null);
+
+    (async () => {
+      try {
+        const offlineBlob = await getOfflineTrackBlob(currentTrack.id).catch(() => null);
+        if (cancelled) return;
+        const bm = await decodeAndAnalyzeTrack({
+          trackId: currentTrack.id,
+          offlineBlob,
+          streamUrl: offlineBlob ? undefined : buildStreamUrl(currentTrack.id),
+          hintBpm: resolvedBpm,
+          signal: ac.signal,
+        });
+        if (!cancelled && bm && bm.analysisSource === 'waveform') {
+          setDecodedBeatMap(bm);
+          setResolvedBpm(bm.bpm);
+        }
+      } catch {
+        // keep clean procedural fallback
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+  }, [open, currentTrack?.id]);
 
   const handlePressStart = () => {
     inputRef.current.holding = true;
@@ -179,7 +290,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     inputRef.current.holding = false;
   };
 
-  const respawnAt = (targetX: number, resetAttemptCount = false) => {
+  const respawnAt = (targetX: number, resetCheckpoint = false) => {
     const bundle = bundleRef.current;
     if (!bundle) return;
     const sim = simRef.current;
@@ -199,14 +310,11 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       }
     }
     sim.crashTimer = 0;
-    sim.invulnTimer = 0.8;
+    sim.invulnTimer = 0.85;
     sim.waveTrail = [];
     sim.lastDisplayedMode = '';
-    sim.lastDisplayedSpeed = '';
-    if (resetAttemptCount) {
-      sim.attempt = 1;
+    if (resetCheckpoint) {
       sim.lastCheckpointX = 0;
-      if (attemptRef.current) attemptRef.current.textContent = '1';
     }
     togglePlay(true);
   };
@@ -236,63 +344,13 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     };
   }, [open]);
 
-  // Real waveform Drop & Beat Map decoding in background (IndexedDB offline blob or same-origin stream)
-  useEffect(() => {
-    if (!open || !currentTrack) {
-      setDecodedBeatMap(null);
-      return;
-    }
-    const isPreview = usePlayerStore.getState().isPreview;
-    if (isPreview) {
-      setDecodedBeatMap(null);
-      return;
-    }
-    let cancelled = false;
-    const ac = new AbortController();
-    setDecodedBeatMap(null);
-
-    (async () => {
-      try {
-        const offlineBlob = await getOfflineTrackBlob(currentTrack.id).catch(() => null);
-        if (cancelled) return;
-        const bm = await decodeAndAnalyzeTrack({
-          trackId: currentTrack.id,
-          offlineBlob,
-          streamUrl: offlineBlob ? undefined : buildStreamUrl(currentTrack.id),
-          hintBpm: resolvedBpm,
-          signal: ac.signal,
-        });
-        if (!cancelled && bm && bm.analysisSource === 'waveform') {
-          setDecodedBeatMap(bm);
-          setResolvedBpm(bm.bpm);
-          setHasRealBpm(true);
-        }
-      } catch {
-        // Keep clean procedural fallback
-      }
-    })();
-
-    return () => {
-      cancelled = true;
-      ac.abort();
-    };
-  }, [open, currentTrack?.id]);
-
-  // Main silky-smooth 60/120fps phase-locked loop driven by the 6-layer generator
+  // Main silky-smooth 60/120fps phase-locked loop
   useEffect(() => {
     if (!open || !currentTrack) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d', { alpha: false });
     if (!ctx) return;
-
-    const bestKey = `fs_gd_best_${currentTrack.id}`;
-    let savedBest = 0;
-    try {
-      savedBest = Number(localStorage.getItem(bestKey) || 0) || 0;
-    } catch {
-      savedBest = 0;
-    }
 
     const durInit = usePlayerStore.getState().duration || currentTrack.duration_sec || 180;
     const bundle = decodedBeatMap
@@ -326,29 +384,11 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     sim.invulnTimer = 0.7;
     sim.crashTimer = 0;
     sim.flashAlpha = 0;
-    sim.attempt = 1;
-    sim.bestPct = savedBest;
     sim.lastCheckpointX = 0;
     sim.particles = [];
     sim.waveTrail = [];
     sim.lastDisplayedPct = -1;
     sim.lastDisplayedMode = '';
-    sim.lastDisplayedSpeed = '';
-    sim.lastDisplayedSection = '';
-
-    if (attemptRef.current) attemptRef.current.textContent = '1';
-    if (bestRef.current) bestRef.current.textContent = `${savedBest}%`;
-    if (validatorRef.current) {
-      const { repairedCount, totalSections } = bundle.validation;
-      const srcTag =
-        bundle.beatMap.analysisSource === 'waveform'
-          ? `WAV · ${bundle.beatMap.drops.length} др.`
-          : 'АВТО';
-      validatorRef.current.textContent =
-        repairedCount > 0
-          ? `${srcTag} · секций ${totalSections} · фикс ${repairedCount}`
-          : `${srcTag} · секций ${totalSections}`;
-    }
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -367,13 +407,6 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     const shakeTriggers = bundle.decor.shakeTriggers;
     const pulseTriggers = bundle.decor.pulseTriggers;
     const accents = bundle.decor.accentForMode;
-    const SECTION_COLORS: Record<SectionKind, string> = {
-      intro: '#A1A1A6',
-      breakdown: '#38bdf8',
-      buildup: '#fbbf24',
-      drop: '#f43f5e',
-      outro: '#A1A1A6',
-    };
 
     let raf = 0;
     let lastTs = performance.now();
@@ -385,7 +418,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
 
       const W = window.innerWidth;
       const H = window.innerHeight;
-      const groundY = Math.floor(H * 0.78);
+      const groundY = Math.floor(H * 0.79);
       const ceilingMarginTop = Math.floor(H * 0.16);
       const availableH = Math.max(200, groundY - ceilingMarginTop);
       const scale = Math.min(availableH / PLAYFIELD_HEIGHT, Math.max(0.68, W / 420));
@@ -403,7 +436,6 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         const drift = hwTime - sim.smoothTime;
         if (Math.abs(drift) > 0.22) {
           sim.smoothTime = hwTime;
-          // Hard seek detected — resync world x & active portals cleanly
           const snapX = timeToWorldX(hwTime, bundle.timeline);
           const resolved = resolveStateAtWorldX(objects, snapX);
           sim.player.x = snapX;
@@ -426,8 +458,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       const curTime = sim.smoothTime;
       const curBeat = curTime * (resolvedBpm / 60);
       const beatFrac = curBeat - Math.floor(curBeat);
-      let pulse = Math.pow(1 - beatFrac, 3) * 0.45;
-      // Layer 6 real kick/snare/drop pulse triggers
+      let pulse = Math.pow(1 - beatFrac, 3) * 0.42;
       for (const ptr of pulseTriggers) {
         const dtP = curTime - ptr.timeSec;
         if (dtP >= 0 && dtP <= 0.22) {
@@ -439,7 +470,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       pulse = Math.min(1, pulse);
       const worldX = timeToWorldX(curTime, bundle.timeline);
 
-      // Update latest passed checkpoint
+      // Track latest passed checkpoint
       for (let i = checkpoints.length - 1; i >= 0; i--) {
         if (worldX >= checkpoints[i]) {
           sim.lastCheckpointX = checkpoints[i];
@@ -447,7 +478,6 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         }
       }
 
-      // Active section decor (Layer 6 — strictly cosmetic)
       let activeDecor = decorSections[0];
       for (let i = 1; i < decorSections.length; i++) {
         if (curTime >= decorSections[i].startTimeSec) activeDecor = decorSections[i];
@@ -455,13 +485,12 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       }
       const modeAccent = accents[sim.player.mode] || activeDecor?.accent || '#1ED760';
 
-      // Camera shake from Layer 6 triggers
       let shakeX = 0;
       let shakeY = 0;
       for (const tr of shakeTriggers) {
         const dtTr = curTime - tr.timeSec;
         if (dtTr >= 0 && dtTr <= tr.durationSec) {
-          const amp = (1 - dtTr / tr.durationSec) * tr.intensity * 7;
+          const amp = (1 - dtTr / tr.durationSec) * tr.intensity * 6;
           shakeX += Math.sin(ts * 0.09) * amp;
           shakeY += Math.cos(ts * 0.11) * amp;
         }
@@ -492,9 +521,8 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       if (sim.flashAlpha > 0) sim.flashAlpha = Math.max(0, sim.flashAlpha - dt * 1.6);
       if (sim.invulnTimer > 0) sim.invulnTimer = Math.max(0, sim.invulnTimer - dt);
 
-      // Fixed-timestep simulation using shared stepPlayer() (identical to Validator!)
+      // Fixed-timestep simulation using shared stepPlayer()
       if (state.isPlaying && sim.crashTimer <= 0) {
-        // Keep player X locked directly to rhythm timeline
         sim.player.x = worldX;
         sim.accumulator = Math.min(0.05, sim.accumulator + dt);
 
@@ -509,20 +537,15 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
             PHYSICS.fixedDt,
             objects,
             sim.usedIds,
-            {
-              advanceX: false, // horizontal position locked to audio timeline
-              ignoreHazards: sim.invulnTimer > 0,
-            },
+            { advanceX: false, ignoreHazards: sim.invulnTimer > 0 },
           );
           inpJustPressed = false;
 
           for (const ev of events) {
             if (ev.type === 'jump') {
               spawnBurst(modeAccent, '#FFFFFF', 5, sim.player.x + PLAYER_SIZE * 0.5, sim.player.y);
-            } else if (ev.type === 'pad') {
+            } else if (ev.type === 'pad' || ev.type === 'orb') {
               spawnBurst(ev.color, '#FFFFFF', 10, ev.x, ev.y);
-            } else if (ev.type === 'orb') {
-              spawnBurst(ev.color, '#FFFFFF', 12, ev.x, ev.y);
             } else if (ev.type === 'portal_mode') {
               spawnBurst(accents[ev.mode], '#FFFFFF', 16, ev.x, ev.y);
               sim.waveTrail = [];
@@ -530,18 +553,13 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
               spawnBurst('#FFFFFF', modeAccent, 12, ev.x, ev.y);
             } else if (ev.type === 'crash') {
               sim.crashTimer = 0.42;
-              sim.flashAlpha = 0.34;
-              sim.attempt += 1;
+              sim.flashAlpha = 0.3;
               sim.player.dead = false;
               sim.waveTrail = [];
-              if (attemptRef.current) attemptRef.current.textContent = String(sim.attempt);
-              if (hintRef.current) {
-                hintRef.current.textContent = `Столкновение — попытка ${sim.attempt}`;
-              }
               spawnBurst(
                 modeAccent,
                 '#FFFFFF',
-                22,
+                20,
                 sim.player.x + PLAYER_SIZE * 0.5,
                 sim.player.y + PLAYER_SIZE * 0.5,
               );
@@ -551,7 +569,6 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           if (sim.crashTimer > 0) break;
         }
 
-        // Record wave ribbon trail
         if (sim.player.mode === 'wave') {
           sim.waveTrail.push({
             x: sim.player.x + PLAYER_SIZE * 0.35,
@@ -576,7 +593,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
               ? PLAYFIELD_HEIGHT * 0.5 - PLAYER_SIZE * 0.5
               : 0;
           sim.player.onSurface = sim.player.y === 0;
-          sim.invulnTimer = 1.25; // fair ghost recovery while music keeps playing
+          sim.invulnTimer = 1.25;
         }
       }
 
@@ -586,43 +603,11 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         sim.lastDisplayedPct = curPct;
         if (progressBarRef.current) progressBarRef.current.style.width = `${curPct}%`;
         if (pctTextRef.current) pctTextRef.current.textContent = `${curPct}%`;
-        if (curPct > sim.bestPct) {
-          sim.bestPct = curPct;
-          if (bestRef.current) bestRef.current.textContent = `${curPct}%`;
-          try {
-            localStorage.setItem(bestKey, String(curPct));
-          } catch {
-            // ignore
-          }
-        }
       }
-
       const modeLbl = MODE_LABEL[sim.player.mode];
       if (modeLbl !== sim.lastDisplayedMode) {
         sim.lastDisplayedMode = modeLbl;
-        if (modeRef.current) {
-          modeRef.current.textContent = modeLbl;
-          modeRef.current.style.color = modeAccent;
-          modeRef.current.style.borderColor = `${modeAccent}66`;
-        }
-        if (hintRef.current && sim.crashTimer <= 0) {
-          hintRef.current.textContent = MODE_HINT[sim.player.mode];
-        }
-      }
-
-      const spdLbl = `${sim.player.speed}×`;
-      if (spdLbl !== sim.lastDisplayedSpeed) {
-        sim.lastDisplayedSpeed = spdLbl;
-        if (speedRef.current) speedRef.current.textContent = spdLbl;
-      }
-
-      const secKind = activeDecor?.kind || 'intro';
-      if (secKind !== sim.lastDisplayedSection) {
-        sim.lastDisplayedSection = secKind;
-        if (sectionRef.current) {
-          sectionRef.current.textContent = secKind.toUpperCase();
-          sectionRef.current.style.color = SECTION_COLORS[secKind];
-        }
+        if (hintRef.current) hintRef.current.textContent = MODE_HINT[sim.player.mode];
       }
 
       // --- RENDER ---
@@ -631,24 +616,24 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
 
       const bg = ctx.createLinearGradient(0, 0, 0, H);
       bg.addColorStop(0, activeDecor?.bgTop || ambientColor || '#112f1d');
-      bg.addColorStop(0.75, '#121212');
+      bg.addColorStop(0.76, '#121212');
       bg.addColorStop(1, activeDecor?.bgBottom || '#09090b');
       ctx.fillStyle = bg;
       ctx.fillRect(-16, -16, W + 32, H + 32);
 
-      // Subtle beat pulse wash
+      // Beat pulse wash
       if (pulse > 0.04) {
-        ctx.fillStyle = `${modeAccent}${Math.floor(pulse * 22)
+        ctx.fillStyle = `${modeAccent}${Math.floor(pulse * 18)
           .toString(16)
           .padStart(2, '0')}`;
         ctx.fillRect(0, 0, W, H);
       }
 
-      // Parallax background motif (Layer 6 decor per section)
+      // Parallax background motif
       const motif = activeDecor?.motif || 'grid';
       const bgStep = 64;
       const bgOff = (worldX * 0.22 * scale) % bgStep;
-      ctx.strokeStyle = 'rgba(255,255,255,0.05)';
+      ctx.strokeStyle = 'rgba(255,255,255,0.04)';
       ctx.lineWidth = 1;
       if (motif === 'grid' || motif === 'waves') {
         for (let gx = -bgOff; gx < W; gx += bgStep) {
@@ -683,22 +668,73 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           ctx.stroke();
         }
       } else {
-        // stars
-        ctx.fillStyle = 'rgba(255,255,255,0.28)';
-        for (let i = 0; i < 26; i++) {
+        ctx.fillStyle = 'rgba(255,255,255,0.22)';
+        for (let i = 0; i < 24; i++) {
           const sx = ((i * 173 - worldX * 0.14 * scale) % (W + 40) + (W + 40)) % (W + 40) - 20;
           const sy = ceilingY + ((i * 97) % Math.max(40, groundY - ceilingY - 20));
           ctx.fillRect(sx, sy, 2, 2);
         }
       }
 
-      // Beat-synced equalizer skyline behind ground
+      // --- BACKGROUND KARAOKE LYRICS (strictly BELOW all obstacles & player!) ---
+      const lrc = lyricsRef.current;
+      if (lrc.length > 0) {
+        let activeIdx = -1;
+        for (let i = 0; i < lrc.length; i++) {
+          if (lrc[i].timeSec <= curTime + 0.15) activeIdx = i;
+          else break;
+        }
+        const midY = (ceilingY + groundY) * 0.46;
+        const maxTextW = Math.min(W * 0.84, 540);
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+
+        const prevText = activeIdx > 0 ? lrc[activeIdx - 1].text : '';
+        const curText = activeIdx >= 0 ? lrc[activeIdx].text : lrc[0].text;
+        const nextText =
+          activeIdx >= 0 && activeIdx + 1 < lrc.length ? lrc[activeIdx + 1].text : '';
+
+        // Previous line (faded)
+        if (prevText) {
+          ctx.font = `500 ${Math.max(13, Math.round(W * 0.036))}px Manrope, Inter, sans-serif`;
+          ctx.fillStyle = 'rgba(255,255,255,0.11)';
+          const lines = wrapCanvasText(ctx, prevText, maxTextW, 1);
+          ctx.fillText(lines[0] || '', W * 0.5, midY - 58);
+        }
+
+        // Active karaoke line (subtle ambient glow, gently scales with beat)
+        if (curText) {
+          const basePx = Math.max(20, Math.min(34, Math.round(W * 0.058)));
+          const activePx = Math.round(basePx * (1 + pulse * 0.035));
+          ctx.font = `700 ${activePx}px Manrope, Inter, sans-serif`;
+          const lines = wrapCanvasText(ctx, curText, maxTextW, 2);
+          ctx.fillStyle =
+            activeIdx >= 0
+              ? `rgba(255,255,255,${(0.24 + pulse * 0.14).toFixed(3)})`
+              : 'rgba(255,255,255,0.14)';
+          const lh = activePx * 1.18;
+          const startY = midY - ((lines.length - 1) * lh) * 0.5;
+          for (let li = 0; li < lines.length; li++) {
+            ctx.fillText(lines[li], W * 0.5, startY + li * lh);
+          }
+        }
+
+        // Next line (faded preview)
+        if (nextText) {
+          ctx.font = `500 ${Math.max(13, Math.round(W * 0.036))}px Manrope, Inter, sans-serif`;
+          ctx.fillStyle = 'rgba(255,255,255,0.12)';
+          const lines = wrapCanvasText(ctx, nextText, maxTextW, 1);
+          ctx.fillText(lines[0] || '', W * 0.5, midY + 58);
+        }
+      }
+
+      // Subtle equalizer skyline behind ground
       const barCount = 18;
       const barW = W / barCount;
-      ctx.fillStyle = `${modeAccent}22`;
+      ctx.fillStyle = `${modeAccent}1e`;
       for (let i = 0; i < barCount; i++) {
         const wave = 0.3 + 0.7 * Math.abs(Math.sin(curBeat * 0.8 + i * 0.52));
-        const bh = 10 + wave * 34 * (0.4 + pulse * 0.6);
+        const bh = 10 + wave * 32 * (0.4 + pulse * 0.6);
         ctx.fillRect(i * barW + 2, groundY - bh, barW - 4, bh);
       }
 
@@ -706,7 +742,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       ctx.fillStyle = '#0e0e10';
       ctx.fillRect(0, 0, W, ceilingY);
       ctx.fillStyle = modeAccent;
-      ctx.globalAlpha = 0.75;
+      ctx.globalAlpha = 0.72;
       ctx.fillRect(0, ceilingY - 2, W, 2 + pulse * 1.5);
       ctx.globalAlpha = 1;
 
@@ -725,7 +761,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       ctx.fillStyle = modeAccent;
       ctx.fillRect(0, groundY - 2, W, 2 + pulse * 2.5);
 
-      // Draw Checkpoint Flags
+      // Checkpoint Flags
       for (const cpX of checkpoints) {
         const sx = worldToScreenX(cpX);
         if (sx < -40 || sx > W + 40) continue;
@@ -734,12 +770,12 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         ctx.translate(sx, groundY - 12 * scale);
         ctx.rotate(Math.PI / 4);
         const fs = 8 * scale;
-        ctx.fillStyle = active ? '#1ED760' : 'rgba(255,255,255,0.35)';
+        ctx.fillStyle = active ? '#1ED760' : 'rgba(255,255,255,0.3)';
         ctx.fillRect(-fs / 2, -fs / 2, fs, fs);
         ctx.restore();
       }
 
-      // Draw LevelObjects from GeneratedLevel
+      // Draw ALL LevelObjects ON TOP of background karaoke lyrics
       const tilePx = TILE_SIZE * scale;
       for (const obj of objects) {
         const ox = worldToScreenX(obj.x);
@@ -752,7 +788,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           ctx.strokeStyle = modeAccent;
           ctx.lineWidth = 2;
           ctx.strokeRect(ox + 1, oy + 1, tilePx - 2, tilePx - 2);
-          ctx.fillStyle = 'rgba(255,255,255,0.04)';
+          ctx.fillStyle = 'rgba(255,255,255,0.05)';
           ctx.fillRect(ox + 4, oy + 4, tilePx - 8, tilePx - 8);
         } else if (obj.type === 'spike') {
           const inverted = (obj.rotation ?? 0) === 180;
@@ -798,27 +834,18 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         } else if (obj.type === 'portal_mode' && obj.mode) {
           const col = accents[obj.mode];
           ctx.fillStyle = col;
-          ctx.globalAlpha = 0.2;
+          ctx.globalAlpha = 0.18;
           ctx.fillRect(ox, ceilingY, tilePx * 0.65, groundY - ceilingY);
           ctx.globalAlpha = 1;
           ctx.strokeStyle = col;
           ctx.lineWidth = 3;
           ctx.strokeRect(ox + tilePx * 0.12, ceilingY + 2, tilePx * 0.4, groundY - ceilingY - 4);
-          ctx.fillStyle = '#FFFFFF';
-          ctx.font = `700 ${Math.max(10, Math.round(11 * scale))}px Inter, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillText(MODE_LABEL[obj.mode], ox + tilePx * 0.32, ceilingY + 18);
         } else if (obj.type === 'portal_speed' && obj.speed) {
-          const col = '#FFFFFF';
-          ctx.strokeStyle = col;
+          ctx.strokeStyle = '#facc15';
           ctx.lineWidth = 2.5;
           ctx.globalAlpha = 0.85;
           ctx.strokeRect(ox + tilePx * 0.16, ceilingY + 4, tilePx * 0.32, groundY - ceilingY - 8);
           ctx.globalAlpha = 1;
-          ctx.fillStyle = '#facc15';
-          ctx.font = `700 ${Math.max(10, Math.round(12 * scale))}px Inter, sans-serif`;
-          ctx.textAlign = 'center';
-          ctx.fillText(`${obj.speed}×`, ox + tilePx * 0.32, ceilingY + 34);
         }
       }
 
@@ -856,7 +883,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       }
       ctx.globalAlpha = 1;
 
-      // Player Avatar (all 5 modes!)
+      // Player Avatar
       if (sim.crashTimer <= 0) {
         const pSizePx = PLAYER_SIZE * scale;
         const cx = playerScreenX + pSizePx * 0.5;
@@ -919,7 +946,6 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
           ctx.lineWidth = 2;
           ctx.stroke();
         } else {
-          // Cube
           ctx.fillStyle = sim.player.gravDir === -1 ? '#c084fc' : accents.cube;
           ctx.fillRect(-pSizePx / 2, -pSizePx / 2, pSizePx, pSizePx);
           ctx.strokeStyle = '#121212';
@@ -955,10 +981,10 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       {open && currentTrack && (
         <motion.div
           key="geometry-dash-modal"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.18 }}
+          initial={{ opacity: 0, scale: 0.98 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.98 }}
+          transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
           className="fixed inset-0 z-[110] bg-[#121212] no-select overflow-hidden touch-none"
           onPointerDown={handlePressStart}
           onPointerUp={handlePressEnd}
@@ -967,113 +993,91 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
         >
           <canvas ref={canvasRef} className="block w-full h-full touch-none" />
 
-          {/* Top HUD */}
+          {/* Clean Minimalist Header: Artwork + Title + Artist + Icons */}
           <div
-            className="fixed top-0 left-0 right-0 px-4 flex items-center justify-between gap-2 pointer-events-none"
+            className="fixed top-0 left-0 right-0 px-4 pointer-events-none"
             style={{ paddingTop: 'calc(var(--safe-top) + 12px)' }}
           >
-            <div className="min-w-0">
-              <div className="text-[14px] font-semibold text-white truncate flex items-center gap-1.5">
-                <span className="truncate">{currentTrack.title}</span>
-                <span
-                  ref={modeRef}
-                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-[#1ED760] shrink-0"
-                >
-                  CUBE
-                </span>
-                <span
-                  ref={speedRef}
-                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-[#facc15] shrink-0 tabular-nums"
-                >
-                  1×
-                </span>
-                <span
-                  ref={sectionRef}
-                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-white/75 shrink-0"
-                >
-                  INTRO
-                </span>
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <Artwork
+                  src={currentTrack.cover_url}
+                  alt={currentTrack.title}
+                  sizeClass="w-10 h-10"
+                  roundedClass="rounded-sm"
+                  className="shadow-md border border-white/10"
+                />
+                <div className="min-w-0">
+                  <div className="text-[14px] font-semibold text-white truncate leading-tight">
+                    {currentTrack.title}
+                  </div>
+                  <div className="text-[12px] text-white/60 truncate leading-tight mt-0.5">
+                    {currentTrack.artist}
+                  </div>
+                </div>
               </div>
-              <div className="text-[11px] text-white/75 tabular-nums flex items-center gap-1.5 flex-wrap">
-                <span>
-                  {resolvedBpm} BPM{hasRealBpm ? '' : ' (авто)'}
-                </span>
-                <span>·</span>
-                <span>
-                  Попытка <span ref={attemptRef}>1</span>
-                </span>
-                <span>·</span>
-                <span>
-                  Рекорд <span ref={bestRef}>0%</span>
-                </span>
-                <span>·</span>
-                <span ref={validatorRef} className="text-white/55" />
+
+              <div
+                className="flex items-center gap-1.5 pointer-events-auto shrink-0"
+                onPointerDown={(e) => e.stopPropagation()}
+              >
+                <button
+                  type="button"
+                  onClick={() => respawnAt(simRef.current.lastCheckpointX, false)}
+                  aria-label="К чекпоинту"
+                  className="w-9 h-9 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-[#1ED760] active:scale-95 transition-transform"
+                >
+                  <Flag className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => respawnAt(0, true)}
+                  aria-label="С начала"
+                  className="w-9 h-9 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white active:scale-95 transition-transform"
+                >
+                  <RotateCcw className="w-4 h-4" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => togglePlay()}
+                  aria-label={isPlaying ? 'Пауза' : 'Играть'}
+                  className="w-9 h-9 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white active:scale-95 transition-transform"
+                >
+                  {isPlaying ? (
+                    <Pause className="w-4 h-4 fill-white" />
+                  ) : (
+                    <Play className="w-4 h-4 fill-white ml-0.5" />
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  aria-label="Закрыть"
+                  className="w-9 h-9 rounded-full bg-black/40 border border-white/10 flex items-center justify-center text-white active:scale-95 transition-transform"
+                >
+                  <X className="w-5 h-5" />
+                </button>
               </div>
             </div>
 
-            <div
-              className="flex items-center gap-1.5 pointer-events-auto shrink-0"
-              onPointerDown={(e) => e.stopPropagation()}
-            >
-              <button
-                type="button"
-                onClick={() => respawnAt(simRef.current.lastCheckpointX, false)}
-                aria-label="К чекпоинту"
-                title="К чекпоинту (R)"
-                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-[#1ED760] active:bg-black/65"
+            {/* Clean thin progress bar strictly below header (zero overlap!) */}
+            <div className="mt-3 flex items-center gap-2.5">
+              <div className="flex-1 h-1 rounded-full bg-white/15 overflow-hidden">
+                <div ref={progressBarRef} className="h-full bg-[#1ED760]" style={{ width: '0%' }} />
+              </div>
+              <span
+                ref={pctTextRef}
+                className="text-[11px] font-medium text-white/65 tabular-nums w-8 text-right"
               >
-                <Flag className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => respawnAt(0, true)}
-                aria-label="С начала"
-                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
-              >
-                <RotateCcw className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => togglePlay()}
-                aria-label={isPlaying ? 'Пауза' : 'Играть'}
-                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
-              >
-                {isPlaying ? (
-                  <Pause className="w-4 h-4 fill-white" />
-                ) : (
-                  <Play className="w-4 h-4 fill-white ml-0.5" />
-                )}
-              </button>
-              <button
-                type="button"
-                onClick={onClose}
-                aria-label="Закрыть"
-                className="w-9 h-9 rounded bg-black/45 border border-white/15 flex items-center justify-center text-white active:bg-black/65"
-              >
-                <X className="w-5 h-5" />
-              </button>
+                0%
+              </span>
             </div>
-          </div>
-
-          <div
-            className="fixed left-5 right-5 pointer-events-none flex items-center gap-3"
-            style={{ top: 'calc(var(--safe-top) + 64px)' }}
-          >
-            <div className="flex-1 h-1.5 rounded-full bg-black/45 overflow-hidden border border-white/10">
-              <div ref={progressBarRef} className="h-full bg-[#1ED760]" style={{ width: '0%' }} />
-            </div>
-            <span
-              ref={pctTextRef}
-              className="text-[12px] font-medium text-white tabular-nums w-9 text-right"
-            >
-              0%
-            </span>
           </div>
 
           <div
             ref={hintRef}
-            className="fixed bottom-0 left-0 right-0 text-center text-[12px] text-white/65 pointer-events-none"
-            style={{ paddingBottom: 'calc(var(--safe-bottom) + 18px)' }}
+            className="fixed bottom-0 left-0 right-0 text-center text-[11px] text-white/45 pointer-events-none"
+            style={{ paddingBottom: 'calc(var(--safe-bottom) + 16px)' }}
           >
             {MODE_HINT.cube}
           </div>

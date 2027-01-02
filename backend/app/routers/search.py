@@ -3,6 +3,8 @@ from collections import OrderedDict
 import logging
 import time
 
+from typing import Optional
+
 from fastapi import APIRouter, Depends, Query
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -12,6 +14,7 @@ from app.core.deps import get_current_user
 from app.models.entities import Track, User, UserLibrary
 from app.schemas.dto import SearchResponse, SearchResultItem
 from app.services.deezer_client import search_deezer
+from app.services.soundcloud_client import search_soundcloud
 from app.services.track_matching import compute_track_hash, normalize_text
 
 router = APIRouter(prefix="/api/search", tags=["search"])
@@ -92,6 +95,7 @@ def _merge_and_rank(
     itunes_items: list[dict],
     deezer_items: list[dict],
     genius_items: list[dict],
+    soundcloud_items: Optional[list[dict]] = None,
 ) -> list[dict]:
     merged_map: dict[tuple[str, str], dict] = {}
 
@@ -100,10 +104,14 @@ def _merge_and_rank(
         nt = normalize_text(item.get("title", ""))
         if not na or not nt:
             return
-        key = (na, nt)
+        src = item.get("source") or "deezer"
+        # Keep SoundCloud versions separate when they differ, or tag explicitly
+        key = (na, nt, src) if src == "soundcloud" else (na, nt, "deezer")
         existing = merged_map.get(key)
         if not existing:
-            merged_map[key] = dict(item)
+            copy_item = dict(item)
+            copy_item["source"] = src
+            merged_map[key] = copy_item
             return
         for field in ("album", "cover_url", "itunes_id", "genius_id", "preview_url"):
             if not existing.get(field) and item.get(field):
@@ -119,6 +127,8 @@ def _merge_and_rank(
     for item in itunes_items:
         upsert(item)
     for item in genius_items:
+        upsert(item)
+    for item in (soundcloud_items or []):
         upsert(item)
 
     ranked = list(merged_map.values())
@@ -142,12 +152,22 @@ async def search_tracks(
     cache_hit = deduped is not None
 
     if deduped is None:
-        try:
-            deezer_items = await asyncio.wait_for(search_deezer(query, limit=100), timeout=6.0)
-        except Exception as exc:
-            logger.warning("Deezer search timed out or failed: %s", exc)
-            deezer_items = []
-        deduped = _merge_and_rank(query, [], deezer_items, [])
+        async def _safe_deezer():
+            try:
+                return await asyncio.wait_for(search_deezer(query, limit=75), timeout=5.5)
+            except Exception as exc:
+                logger.warning("Deezer search timed out or failed: %s", exc)
+                return []
+
+        async def _safe_sc():
+            try:
+                return await asyncio.wait_for(search_soundcloud(query, limit=25), timeout=5.5)
+            except Exception as exc:
+                logger.warning("SoundCloud search timed out or failed: %s", exc)
+                return []
+
+        deezer_items, sc_items = await asyncio.gather(_safe_deezer(), _safe_sc())
+        deduped = _merge_and_rank(query, [], deezer_items, [], sc_items)
         if deduped:
             _cache_set(cache_key, deduped)
 
@@ -213,6 +233,7 @@ async def search_tracks(
                 state=state,
                 existing_track_id=track.id if track else None,
                 stream_url=f"/api/stream/{track.id}" if track and track.status == "ready" else None,
+                source=item.get("source") or "deezer",
             )
         )
 

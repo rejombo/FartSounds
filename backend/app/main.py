@@ -8,7 +8,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.core.config import get_settings
 from app.core.database import init_db
-from app.routers import auth, ingest, player_state, playlists, search, stream, telegram, tracks, wave
+from app.routers import auth, cover, ingest, player_state, playlists, search, stream, telegram, tracks, wave
 from app.services.http_client import close_http_client
 
 settings = get_settings()
@@ -38,6 +38,7 @@ app.add_middleware(
 )
 
 app.include_router(auth.router)
+app.include_router(cover.router)
 app.include_router(search.router)
 app.include_router(tracks.router)
 app.include_router(playlists.router)
@@ -62,6 +63,9 @@ if _STATIC_DIR.is_dir():
     _icons = _STATIC_DIR / "icons"
     if _icons.is_dir():
         app.mount("/icons", StaticFiles(directory=str(_icons)), name="icons")
+    _audio = _STATIC_DIR / "audio"
+    if _audio.is_dir():
+        app.mount("/audio", StaticFiles(directory=str(_audio)), name="audio")
 
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
