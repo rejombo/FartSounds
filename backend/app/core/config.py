@@ -62,6 +62,9 @@ class Settings(BaseSettings):
     TELEGRAM_STORAGE_CHAT_ID: str = ""
     TELEGRAM_WEBHOOK_SECRET: str = ""
 
+    # Bot -> Web App ingest endpoint auth
+    APP_INGEST_SECRET: str = ""
+
     # CORS
     CORS_ORIGINS: str = "http://localhost:5173,http://localhost:8080,http://127.0.0.1:5173"
 
