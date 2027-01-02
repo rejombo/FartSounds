@@ -266,9 +266,9 @@ async def add_track(
     await _enqueue_job(background_tasks, track.id, job.id)
 
     if current_user.telegram_chat_id:
-        inline_query = f"@deezermusicbot {track.artist} {track.title}".strip()
+        inline_query = f"@DeezerMusicBot {track.artist} {track.title}".strip()
         msg_text = (
-            "Скопируй и отправь мне:\n"
+            "Скопируй, выбери трек и отправь мне:\n"
             f"<code>{html.escape(inline_query)}</code>"
         )
         background_tasks.add_task(
