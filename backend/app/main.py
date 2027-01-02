@@ -65,7 +65,10 @@ if _STATIC_DIR.is_dir():
     @app.get("/{full_path:path}", include_in_schema=False)
     async def serve_spa(full_path: str):
         candidate = (_STATIC_DIR / full_path).resolve()
+        no_cache = {"Cache-Control": "no-cache, no-store, must-revalidate"}
         if full_path and candidate.is_file() and _STATIC_DIR in candidate.parents:
+            if candidate.name in {"sw.js", "registerSW.js", "index.html", "manifest.webmanifest"}:
+                return FileResponse(str(candidate), headers=no_cache)
             return FileResponse(str(candidate))
-        return FileResponse(str(_STATIC_DIR / "index.html"))
+        return FileResponse(str(_STATIC_DIR / "index.html"), headers=no_cache)
 

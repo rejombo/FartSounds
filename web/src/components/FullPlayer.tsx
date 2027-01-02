@@ -262,7 +262,7 @@ export const FullPlayer: React.FC = () => {
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
           transition={{ duration: 0.3, ease: [0.22, 1, 0.36, 1] }}
-          className="fixed inset-0 z-[80] overflow-y-auto no-scrollbar no-select"
+          className="fixed inset-0 z-[80] safe-scroll no-scrollbar no-select touch-pan-y"
           style={{
             background: `linear-gradient(180deg, ${ambientColor} 0%, ${ambientColor} 38%, #121212 88%)`,
           }}
@@ -309,10 +309,10 @@ export const FullPlayer: React.FC = () => {
 
           {panelMode === 'player' ? (
             <div className="max-w-md w-full mx-auto px-6 pb-[calc(var(--safe-bottom)+36px)]">
-              {/* First full-height Spotify Now Playing viewport */}
+              {/* First Spotify Now Playing viewport — leaves top of Lyrics card peeking at bottom */}
               <div
                 className="flex flex-col justify-between"
-                style={{ minHeight: 'calc(100dvh - var(--safe-top) - 72px)' }}
+                style={{ minHeight: 'calc(100dvh - var(--safe-top) - 118px)' }}
               >
                 {/* Large Square Album Art */}
                 <div className="flex-1 min-h-[200px] flex items-center justify-center py-4 overflow-hidden">
