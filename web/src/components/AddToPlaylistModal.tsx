@@ -99,7 +99,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
               <button
                 type="submit"
                 disabled={!newName.trim() || createMutation.isPending}
-                className="h-11 px-4 rounded-xl bg-[#ff375f] text-white text-[14px] font-semibold disabled:opacity-40 flex items-center gap-1.5"
+                className="h-11 px-4 rounded-full bg-[#1ed760] text-black text-[14px] font-bold disabled:opacity-40 flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 Создать
