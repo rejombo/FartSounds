@@ -84,8 +84,8 @@ export const ProfilePage: React.FC = () => {
       <h1 className="text-[30px] font-bold tracking-[-0.03em] text-white mb-5">Профиль</h1>
 
       {/* User Card */}
-      <div className="glass-panel rounded-3xl p-5 flex items-center gap-4 mb-5">
-        <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-[#ff375f] to-[#791f48] flex items-center justify-center text-[26px] font-bold text-white uppercase shrink-0">
+      <div className="rounded-2xl bg-[#181818] p-5 flex items-center gap-4 mb-5">
+        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1ed760] to-[#144024] flex items-center justify-center text-[26px] font-bold text-black uppercase shrink-0">
           {(user?.username || 'U').slice(0, 1)}
         </div>
         <div className="min-w-0">
@@ -98,33 +98,33 @@ export const ProfilePage: React.FC = () => {
 
       {/* Stats Grid */}
       <div className="grid grid-cols-2 gap-3 mb-5">
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
-          <Disc3 className="w-5 h-5 text-[#ff375f] mb-2" />
+        <div className="rounded-xl bg-[#181818] p-4">
+          <Disc3 className="w-5 h-5 text-[#1ed760] mb-2" />
           <div className="text-[26px] font-bold text-white tabular-nums">
             {stats?.total_tracks ?? 0}
           </div>
-          <div className="text-[12.5px] text-white/50">В медиатеке</div>
+          <div className="text-[12.5px] text-[#b3b3b3]">В медиатеке</div>
         </div>
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
-          <Heart className="w-5 h-5 text-[#ff375f] mb-2" />
+        <div className="rounded-xl bg-[#181818] p-4">
+          <Heart className="w-5 h-5 text-[#1ed760] mb-2" />
           <div className="text-[26px] font-bold text-white tabular-nums">
             {stats?.liked_tracks ?? 0}
           </div>
-          <div className="text-[12.5px] text-white/50">Любимые</div>
+          <div className="text-[12.5px] text-[#b3b3b3]">Любимые</div>
         </div>
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
-          <ListMusic className="w-5 h-5 text-white/70 mb-2" />
+        <div className="rounded-xl bg-[#181818] p-4">
+          <ListMusic className="w-5 h-5 text-[#b3b3b3] mb-2" />
           <div className="text-[26px] font-bold text-white tabular-nums">
             {stats?.total_playlists ?? 0}
           </div>
-          <div className="text-[12.5px] text-white/50">Плейлисты</div>
+          <div className="text-[12.5px] text-[#b3b3b3]">Плейлисты</div>
         </div>
-        <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4">
-          <Play className="w-5 h-5 text-white/70 mb-2" />
+        <div className="rounded-xl bg-[#181818] p-4">
+          <Play className="w-5 h-5 text-[#b3b3b3] mb-2" />
           <div className="text-[26px] font-bold text-white tabular-nums">
             {stats?.total_plays ?? 0}
           </div>
-          <div className="text-[12.5px] text-white/50">Прослушиваний</div>
+          <div className="text-[12.5px] text-[#b3b3b3]">Прослушиваний</div>
         </div>
       </div>
 
