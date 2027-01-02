@@ -48,7 +48,7 @@ export const AppIntro: React.FC<AppIntroProps> = ({ onDone }) => {
   const speakSequence = useCallback(() => {
     if (runningRef.current || cancelledRef.current) return;
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      window.setTimeout(finish, 1800);
+      setTimeout(finish, 1800);
       return;
     }
 
