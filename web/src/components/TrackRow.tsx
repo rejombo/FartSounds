@@ -105,7 +105,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
         dragConstraints={{ left: -revealWidth, right: 0 }}
         dragElastic={{ left: 0.12, right: 0.04 }}
         animate={{ x: swiped ? -revealWidth : 0 }}
-        transition={{ type: 'spring', stiffness: 420, damping: 36 }}
+        transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
         onDragEnd={(_, info) => {
           if (info.offset.x < -revealWidth / 2 || info.velocity.x < -300) {
             setSwiped(true);
@@ -138,8 +138,8 @@ export const TrackRow: React.FC<TrackRowProps> = ({
 
         <div className="flex-1 min-w-0">
           <div
-            className={`text-[15.5px] font-medium truncate leading-snug flex items-center gap-1.5 ${
-              isCurrent ? 'text-[#1ed760]' : isError ? 'text-white/45' : 'text-white'
+            className={`text-[15px] font-medium truncate leading-snug flex items-center gap-1.5 ${
+              isCurrent ? 'text-[#1ED760]' : isError ? 'text-[#85858B]' : 'text-[#EDEDED]'
             }`}
           >
             {isCurrent && isPlaying && (

@@ -23,8 +23,10 @@ import { api } from '../lib/api';
 import { formatDuration } from '../lib/format';
 import { usePlayerStore } from '../store/playerStore';
 import { Artwork } from './Artwork';
+import { SpeedSliderSheet } from './SpeedSliderSheet';
 
 type PanelMode = 'player' | 'queue' | 'lyrics';
+const SWIPE_TIP_KEY = 'fs_spotify_swipe_tip_seen_v1';
 
 export const FullPlayer: React.FC = () => {
   const isExpanded = usePlayerStore((s) => s.isExpanded);
@@ -35,6 +37,7 @@ export const FullPlayer: React.FC = () => {
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
   const volume = usePlayerStore((s) => s.volume);
+  const playbackRate = usePlayerStore((s) => s.playbackRate);
   const repeatMode = usePlayerStore((s) => s.repeatMode);
   const isShuffled = usePlayerStore((s) => s.isShuffled);
   const ambientColor = usePlayerStore((s) => s.ambientColor);
@@ -49,6 +52,7 @@ export const FullPlayer: React.FC = () => {
   const cycleRepeat = usePlayerStore((s) => s.cycleRepeat);
   const toggleShuffle = usePlayerStore((s) => s.toggleShuffle);
   const setVolume = usePlayerStore((s) => s.setVolume);
+  const setPlaybackRate = usePlayerStore((s) => s.setPlaybackRate);
   const playTrack = usePlayerStore((s) => s.playTrack);
   const removeFromQueue = usePlayerStore((s) => s.removeFromQueue);
   const updateTrackLikeLocal = usePlayerStore((s) => s.updateTrackLikeLocal);
@@ -56,8 +60,25 @@ export const FullPlayer: React.FC = () => {
   const showToast = usePlayerStore((s) => s.showToast);
 
   const [panelMode, setPanelMode] = useState<PanelMode>('player');
+  const [speedSheetOpen, setSpeedSheetOpen] = useState(false);
+  const [showSwipeTip, setShowSwipeTip] = useState(() => {
+    try {
+      return !localStorage.getItem(SWIPE_TIP_KEY);
+    } catch {
+      return false;
+    }
+  });
   const [lyrics, setLyrics] = useState<string | null>(null);
   const [lyricsLoading, setLyricsLoading] = useState(false);
+
+  const dismissSwipeTip = () => {
+    setShowSwipeTip(false);
+    try {
+      localStorage.setItem(SWIPE_TIP_KEY, '1');
+    } catch {
+      // ignore
+    }
+  };
 
   useEffect(() => {
     setLyrics(null);
@@ -91,12 +112,13 @@ export const FullPlayer: React.FC = () => {
           initial={{ y: '100%' }}
           animate={{ y: 0 }}
           exit={{ y: '100%' }}
-          transition={{ type: 'spring', stiffness: 320, damping: 34 }}
+          transition={{ duration: 0.32, ease: [0.22, 1, 0.36, 1] }}
           drag="y"
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0, bottom: 0.45 }}
           onDragEnd={(_, info) => {
             if (panelMode === 'player' && (info.offset.y > 105 || info.velocity.y > 480)) {
+              dismissSwipeTip();
               setExpanded(false);
             }
           }}
@@ -120,7 +142,7 @@ export const FullPlayer: React.FC = () => {
                 <ChevronDown className="w-7 h-7" />
               </button>
               <div className="text-center min-w-0 px-2">
-                <div className="text-[10.5px] font-semibold uppercase tracking-[0.12em] text-white/70">
+                <div className="text-[12px] font-medium text-[#A1A1A6]">
                   {panelMode === 'player'
                     ? 'Сейчас играет'
                     : panelMode === 'queue'
@@ -128,7 +150,7 @@ export const FullPlayer: React.FC = () => {
                     : 'Текст песни'}
                 </div>
                 {panelMode === 'player' && currentTrack.album && (
-                  <div className="text-[12.5px] font-semibold text-white truncate max-w-[200px]">
+                  <div className="text-[13px] font-medium text-[#EDEDED] truncate max-w-[200px]">
                     {currentTrack.album}
                   </div>
                 )}
@@ -141,19 +163,24 @@ export const FullPlayer: React.FC = () => {
             {panelMode === 'player' && (
               <>
                 {/* Swipeable Artwork */}
-                <div className="flex-1 flex items-center justify-center w-full py-4 min-h-0">
+                <div className="relative flex-1 flex items-center justify-center w-full py-4 min-h-0">
                   <motion.div
                     key={currentTrack.id}
                     drag={!isPreview ? 'x' : false}
                     dragConstraints={{ left: 0, right: 0 }}
-                    dragElastic={0.35}
+                    dragElastic={0.3}
                     onDragEnd={(_, info) => {
-                      if (info.offset.x < -70 || info.velocity.x < -380) nextTrack();
-                      else if (info.offset.x > 70 || info.velocity.x > 380) prevTrack();
+                      if (info.offset.x < -70 || info.velocity.x < -380) {
+                        dismissSwipeTip();
+                        nextTrack();
+                      } else if (info.offset.x > 70 || info.velocity.x > 380) {
+                        dismissSwipeTip();
+                        prevTrack();
+                      }
                     }}
-                    animate={{ scale: isPlaying ? 1 : 0.91 }}
-                    transition={{ type: 'spring', stiffness: 280, damping: 26 }}
-                    className="w-full max-w-[332px] aspect-square shadow-[0_24px_64px_rgba(0,0,0,0.62)] rounded-xl overflow-hidden"
+                    animate={{ scale: isPlaying ? 1 : 0.94 }}
+                    transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
+                    className="relative z-10 w-full max-w-[332px] aspect-square shadow-[0_16px_40px_rgba(0,0,0,0.48)] rounded-xl overflow-hidden"
                   >
                     <Artwork
                       src={currentTrack.cover_url}
@@ -167,10 +194,10 @@ export const FullPlayer: React.FC = () => {
                 {/* Title + Like */}
                 <div className="w-full flex items-center justify-between gap-3 mt-1">
                   <div className="min-w-0">
-                    <h2 className="text-[22px] font-bold text-white truncate tracking-[-0.02em]">
+                    <h2 className="text-[20px] font-semibold text-[#EDEDED] truncate">
                       {currentTrack.title}
                     </h2>
-                    <p className="text-[16px] text-white/70 truncate mt-0.5">
+                    <p className="text-[15px] text-[#A1A1A6] truncate mt-0.5">
                       {currentTrack.artist}
                     </p>
                   </div>
@@ -237,7 +264,7 @@ export const FullPlayer: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => togglePlay()}
-                    className="w-[68px] h-[68px] rounded-full bg-white text-black flex items-center justify-center shadow-2xl active:scale-95 transition-transform"
+                    className="w-16 h-16 rounded-full bg-[#EDEDED] text-[#121212] flex items-center justify-center active:scale-95 transition-transform"
                     aria-label={isPlaying ? 'Пауза' : 'Играть'}
                   >
                     {isPlaying ? (
@@ -353,7 +380,7 @@ export const FullPlayer: React.FC = () => {
                     <Loader2 className="w-7 h-7 text-[#1ed760] animate-spin" />
                   </div>
                 ) : lyrics ? (
-                  <pre className="whitespace-pre-wrap font-sans text-[20px] leading-[1.6] font-bold text-white/95 pb-12">
+                  <pre className="whitespace-pre-wrap font-sans text-[18px] leading-[1.6] font-medium text-[#EDEDED] pb-12">
                     {lyrics}
                   </pre>
                 ) : (
@@ -364,54 +391,89 @@ export const FullPlayer: React.FC = () => {
               </div>
             )}
 
+            {/* One-time onboarding swipe tooltip (open-ui ref 1551351976) */}
+            <AnimatePresence>
+              {showSwipeTip && panelMode === 'player' && !isPreview && (
+                <motion.button
+                  type="button"
+                  initial={{ opacity: 0, y: 10 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: 6 }}
+                  onClick={dismissSwipeTip}
+                  className="mb-2 px-3.5 py-1.5 rounded-full bg-white text-[#121212] text-[12px] font-semibold shadow-lg flex items-center gap-1.5 active:scale-95 transition-transform"
+                >
+                  <span>Свайп по обложке переключает трек</span>
+                </motion.button>
+              )}
+            </AnimatePresence>
+
             {/* Bottom bar */}
             {!isPreview && (
-              <div className="w-full flex items-center justify-between pt-4 shrink-0 px-2">
+              <div className="w-full flex items-center justify-between pt-3 shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => setPanelMode((m) => (m === 'lyrics' ? 'player' : 'lyrics'))}
-                  className={`min-h-[42px] px-3 rounded-full flex items-center gap-1.5 text-[13px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     panelMode === 'lyrics'
-                      ? 'bg-white/15 text-white'
-                      : 'text-white/70 active:bg-white/10'
+                      ? 'bg-[#242424] text-[#EDEDED]'
+                      : 'text-[#A1A1A6] active:bg-white/10'
                   }`}
                 >
-                  <Quote className="w-[17px] h-[17px]" />
+                  <Quote className="w-4 h-4" strokeWidth={1.5} />
                   <span>Текст</span>
                 </button>
                 <button
                   type="button"
+                  onClick={() => setSpeedSheetOpen(true)}
+                  className={`min-h-10 px-3 rounded-lg flex items-center justify-center text-[12px] font-medium tabular-nums transition-colors ${
+                    Math.abs(playbackRate - 1) > 0.01
+                      ? 'bg-[#1ED760]/15 text-[#1ED760]'
+                      : 'text-[#A1A1A6] active:bg-white/10'
+                  }`}
+                  aria-label="Скорость воспроизведения"
+                >
+                  {playbackRate === 1 ? '1×' : `${playbackRate.toFixed(1)}×`}
+                </button>
+                <button
+                  type="button"
                   onClick={() => toggleOfflineTrack(currentTrack)}
-                  className={`min-h-[42px] px-3 rounded-full flex items-center gap-1.5 text-[13px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     offlineIds[currentTrack.id]
-                      ? 'bg-[#1ed760]/15 text-[#1ed760]'
-                      : 'text-white/70 active:bg-white/10'
+                      ? 'bg-[#1ED760]/15 text-[#1ED760]'
+                      : 'text-[#A1A1A6] active:bg-white/10'
                   }`}
                 >
                   {downloadingIds[currentTrack.id] ? (
-                    <Loader2 className="w-[17px] h-[17px] animate-spin text-[#1ed760]" />
+                    <Loader2 className="w-4 h-4 animate-spin text-[#1ED760]" />
                   ) : offlineIds[currentTrack.id] ? (
-                    <CheckCircle2 className="w-[17px] h-[17px]" />
+                    <CheckCircle2 className="w-4 h-4" strokeWidth={1.5} />
                   ) : (
-                    <Download className="w-[17px] h-[17px]" />
+                    <Download className="w-4 h-4" strokeWidth={1.5} />
                   )}
-                  <span>{offlineIds[currentTrack.id] ? 'Офлайн' : 'Сохранить'}</span>
+                  <span>{offlineIds[currentTrack.id] ? 'Офлайн' : 'Кэш'}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setPanelMode((m) => (m === 'queue' ? 'player' : 'queue'))}
-                  className={`min-h-[42px] px-3 rounded-full flex items-center gap-1.5 text-[13px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     panelMode === 'queue'
-                      ? 'bg-white/15 text-white'
-                      : 'text-white/70 active:bg-white/10'
+                      ? 'bg-[#242424] text-[#EDEDED]'
+                      : 'text-[#A1A1A6] active:bg-white/10'
                   }`}
                 >
-                  <ListMusic className="w-[17px] h-[17px]" />
+                  <ListMusic className="w-4 h-4" strokeWidth={1.5} />
                   <span>Очередь</span>
                 </button>
               </div>
             )}
           </div>
+
+          <SpeedSliderSheet
+            open={speedSheetOpen}
+            value={playbackRate}
+            onChange={setPlaybackRate}
+            onClose={() => setSpeedSheetOpen(false)}
+          />
         </motion.div>
       )}
     </AnimatePresence>

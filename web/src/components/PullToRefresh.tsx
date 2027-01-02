@@ -65,8 +65,8 @@ export const PullToRefresh: React.FC<PullToRefreshProps> = ({
         style={{ height: pullDist }}
       >
         <RefreshCw
-          className={`w-5 h-5 text-white/60 transition-transform ${
-            refreshing ? 'animate-spin text-[#ff375f]' : ''
+          className={`w-4 h-4 text-[#85858B] transition-transform ${
+            refreshing ? 'animate-spin text-[#1ED760]' : ''
           }`}
           style={{
             transform: refreshing ? undefined : `rotate(${pullDist * 3}deg)`,

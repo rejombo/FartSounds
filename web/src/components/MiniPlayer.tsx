@@ -10,7 +10,6 @@ export const MiniPlayer: React.FC = () => {
   const isPlaying = usePlayerStore((s) => s.isPlaying);
   const currentTime = usePlayerStore((s) => s.currentTime);
   const duration = usePlayerStore((s) => s.duration);
-  const ambientColor = usePlayerStore((s) => s.ambientColor);
   const togglePlay = usePlayerStore((s) => s.togglePlay);
   const setExpanded = usePlayerStore((s) => s.setExpanded);
   const updateTrackLikeLocal = usePlayerStore((s) => s.updateTrackLikeLocal);
@@ -43,25 +42,24 @@ export const MiniPlayer: React.FC = () => {
       }}
       whileTap={{ scale: 0.99 }}
       onClick={() => setExpanded(true)}
-      className="fixed left-2 right-2 z-40 rounded-lg overflow-hidden shadow-[0_10px_30px_rgba(0,0,0,0.6)] no-select cursor-pointer max-w-2xl mx-auto"
+      className="fixed left-2 right-2 z-40 rounded-xl overflow-hidden border border-white/[0.08] bg-[#181818] no-select cursor-pointer max-w-2xl mx-auto"
       style={{
-        bottom: 'calc(var(--tabbar-height) + var(--safe-bottom) + 4px)',
-        background: `linear-gradient(135deg, ${ambientColor} 0%, #1c1c1c 100%)`,
+        bottom: 'calc(var(--tabbar-height) + var(--safe-bottom) + 8px)',
       }}
     >
-      <div className="h-[58px] px-2 flex items-center gap-2.5">
+      <div className="h-14 px-2 flex items-center gap-3">
         <Artwork
           src={currentTrack.cover_url}
           alt={currentTrack.title}
-          sizeClass="w-[42px] h-[42px]"
-          roundedClass="rounded"
+          sizeClass="w-10 h-10"
+          roundedClass="rounded-lg"
         />
 
         <div className="flex-1 min-w-0">
-          <div className="text-[13.5px] font-semibold text-white truncate leading-tight">
+          <div className="text-[14px] font-medium text-[#EDEDED] truncate leading-tight">
             {currentTrack.title}
           </div>
-          <div className="text-[12px] text-white/75 truncate mt-0.5">
+          <div className="text-[12px] text-[#A1A1A6] truncate mt-0.5">
             {currentTrack.artist}
           </div>
         </div>

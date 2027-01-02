@@ -20,7 +20,7 @@ export const TabBar: React.FC<TabBarProps> = ({ active, onChange }) => {
       className="fixed bottom-0 left-0 right-0 z-40 spotify-tabbar no-select"
       style={{ paddingBottom: 'var(--safe-bottom)' }}
     >
-      <div className="max-w-lg mx-auto grid grid-cols-3 h-[62px]">
+      <div className="max-w-lg mx-auto grid grid-cols-3 h-16">
         {TABS.map(({ key, label, Icon }) => {
           const isActive = active === key;
           return (
@@ -28,17 +28,17 @@ export const TabBar: React.FC<TabBarProps> = ({ active, onChange }) => {
               key={key}
               type="button"
               onClick={() => onChange(key)}
-              className={`min-h-[48px] flex flex-col items-center justify-center gap-1 transition-all active:scale-95 ${
-                isActive ? 'text-white' : 'text-[#b3b3b3] active:text-white'
+              className={`min-h-12 flex flex-col items-center justify-center gap-1 transition-colors active:opacity-80 ${
+                isActive ? 'text-[#EDEDED]' : 'text-[#85858B] active:text-[#EDEDED]'
               }`}
             >
               <Icon
-                className="w-[23px] h-[23px]"
-                strokeWidth={isActive ? 2.4 : 1.75}
+                className="w-[18px] h-[18px]"
+                strokeWidth={1.75}
               />
               <span
-                className={`text-[10.5px] leading-none tracking-[0.01em] whitespace-nowrap ${
-                  isActive ? 'font-semibold text-white' : 'font-medium text-[#b3b3b3]'
+                className={`text-[12px] leading-none whitespace-nowrap ${
+                  isActive ? 'font-medium text-[#EDEDED]' : 'font-normal text-[#85858B]'
                 }`}
               >
                 {label}

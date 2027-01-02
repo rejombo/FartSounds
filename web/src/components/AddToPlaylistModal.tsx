@@ -55,16 +55,16 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           exit={{ opacity: 0 }}
-          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/65 backdrop-blur-sm"
+          className="fixed inset-0 z-[90] flex items-end justify-center bg-black/70"
           onClick={onClose}
         >
           <motion.div
             initial={{ y: '100%' }}
             animate={{ y: 0 }}
             exit={{ y: '100%' }}
-            transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+            transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-3xl bg-[#141419] border-t border-white/10 p-5"
+            className="w-full max-w-lg rounded-t-[20px] bg-[#181818] border-t border-white/[0.08] p-5"
             style={{ paddingBottom: 'calc(var(--safe-bottom) + 20px)' }}
           >
             <div className="flex items-center justify-between mb-4">
@@ -93,13 +93,13 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
               <input
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
-                placeholder="Новый плейлист..."
-                className="flex-1 h-11 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[15px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+                placeholder="Новый плейлист"
+                className="flex-1 h-11 px-4 rounded-lg bg-[#242424] text-[15px] text-[#EDEDED] placeholder:text-[#85858B] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
               />
               <button
                 type="submit"
                 disabled={!newName.trim() || createMutation.isPending}
-                className="h-11 px-4 rounded-full bg-[#1ed760] text-black text-[14px] font-bold disabled:opacity-40 flex items-center gap-1.5"
+                className="h-11 px-4 rounded-lg bg-[#1ED760] text-[#121212] text-[14px] font-medium disabled:opacity-40 flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 Создать

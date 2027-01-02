@@ -134,7 +134,7 @@ export const LibraryPage: React.FC = () => {
           <button
             type="button"
             onClick={() => setSelectedPlaylist(null)}
-            className="min-w-[44px] min-h-[44px] -ml-2 flex items-center gap-1 text-[#ff375f] text-[15px] font-medium"
+            className="min-w-[44px] min-h-[44px] -ml-2 flex items-center gap-1 text-[#1ED760] text-[15px] font-semibold"
           >
             <ArrowLeft className="w-5 h-5" />
             Назад
@@ -179,18 +179,13 @@ export const LibraryPage: React.FC = () => {
   }
 
   return (
-    <div
-      className="h-full flex flex-col max-w-2xl mx-auto"
-      style={{
-        background: 'linear-gradient(180deg, #144024 0%, #121212 28%)',
-      }}
-    >
+    <div className="h-full flex flex-col max-w-2xl mx-auto bg-[#121212]">
       <header
         className="px-4 pb-3 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
         <div className="flex items-center justify-between mb-3">
-          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white">Медиатека</h1>
+          <h1 className="text-[28px] font-semibold text-[#EDEDED]">Медиатека</h1>
           <div className="flex items-center gap-2">
             {filter !== 'playlists' && filteredTracks.some((t) => t.status === 'ready') && (
               <button
@@ -234,8 +229,8 @@ export const LibraryPage: React.FC = () => {
               onClick={() => setFilter(key)}
               className={`h-8 px-4 rounded-full text-[13px] font-medium whitespace-nowrap transition-colors shrink-0 ${
                 filter === key
-                  ? 'bg-[#1ed760] text-black font-semibold'
-                  : 'bg-[#232323] text-white active:bg-[#333333]'
+                  ? 'bg-[#1ED760] text-[#121212]'
+                  : 'bg-[#242424] text-[#EDEDED] active:bg-[#323232]'
               }`}
             >
               {label}
@@ -249,19 +244,19 @@ export const LibraryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setFilter('liked')}
-              className="h-12 rounded-md bg-[#282828]/85 flex items-center gap-2.5 overflow-hidden active:bg-[#383838] transition-colors pr-2"
+              className="h-12 rounded-lg bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2"
             >
-              <div className="w-12 h-12 bg-gradient-to-br from-[#450af5] to-[#1ed760] flex items-center justify-center shrink-0">
-                <Heart className="w-5 h-5 fill-white text-white" />
+              <div className="w-12 h-12 bg-[#242424] flex items-center justify-center shrink-0">
+                <Heart className="w-4 h-4 fill-[#1ED760] text-[#1ED760]" />
               </div>
-              <span className="text-[13px] font-semibold text-white truncate">Любимые</span>
+              <span className="text-[13px] font-medium text-[#EDEDED] truncate">Любимые</span>
             </button>
             {(libraryQuery.data || []).slice(0, 3).map((t) => (
               <button
                 key={t.id}
                 type="button"
                 onClick={() => playTrack(t, filteredTracks)}
-                className="h-12 rounded-md bg-[#282828]/85 flex items-center gap-2.5 overflow-hidden active:bg-[#383838] transition-colors pr-2 text-left"
+                className="h-12 rounded-lg bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2 text-left"
               >
                 <Artwork
                   src={t.cover_url}
@@ -312,12 +307,12 @@ export const LibraryPage: React.FC = () => {
               onChange={(e) => setNewPlName(e.target.value)}
               placeholder="Название плейлиста"
               autoFocus
-              className="flex-1 h-11 px-3.5 rounded-xl bg-white/[0.06] border border-white/10 text-[15px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+              className="flex-1 h-11 px-3.5 rounded-lg bg-[#242424] text-[15px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
             />
             <button
               type="submit"
               disabled={!newPlName.trim()}
-              className="h-11 px-4 rounded-xl bg-[#ff375f] text-white text-[14px] font-semibold disabled:opacity-40"
+              className="h-11 px-5 rounded-full bg-[#1ED760] text-black text-[14px] font-bold disabled:opacity-40"
             >
               OK
             </button>
@@ -333,22 +328,22 @@ export const LibraryPage: React.FC = () => {
                 key={pl.id}
                 type="button"
                 onClick={() => setSelectedPlaylist(pl)}
-                className="text-left p-3 rounded-2xl bg-white/[0.04] border border-white/[0.07] active:bg-white/[0.08] transition-colors"
+                className="text-left p-3 rounded-xl bg-[#181818] active:bg-[#242424] transition-colors"
               >
-                <div className="aspect-square rounded-xl overflow-hidden bg-white/[0.05] mb-2.5 flex items-center justify-center">
+                <div className="aspect-square rounded-lg overflow-hidden bg-[#242424] mb-2.5 flex items-center justify-center">
                   {pl.cover_urls.length > 0 ? (
                     <Artwork
                       src={pl.cover_urls[0]}
                       alt={pl.name}
                       sizeClass="w-full h-full"
-                      roundedClass="rounded-xl"
+                      roundedClass="rounded-lg"
                     />
                   ) : (
-                    <Disc3 className="w-10 h-10 text-white/25" />
+                    <Disc3 className="w-10 h-10 text-[#9C9B9A]/40" />
                   )}
                 </div>
                 <div className="text-[15px] font-semibold text-white truncate">{pl.name}</div>
-                <div className="text-[12.5px] text-white/45 mt-0.5">
+                <div className="text-[12.5px] text-[#9C9B9A] mt-0.5">
                   {pluralizeTracks(pl.track_count)}
                 </div>
               </button>

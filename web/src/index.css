@@ -4,19 +4,19 @@
 
 :root {
   --bg-base: #121212;
-  --bg-black: #000000;
+  --bg-black: #0d0d0e;
   --bg-elevated: #181818;
-  --bg-highlight: #282828;
+  --bg-highlight: #242424;
   --border-subtle: rgba(255, 255, 255, 0.08);
   --accent: #1ed760;
   --accent-deep: #144024;
-  --text-primary: #ffffff;
-  --text-secondary: #b3b3b3;
-  --text-muted: #727272;
+  --text-primary: #ededed;
+  --text-secondary: #a1a1a6;
+  --text-muted: #85858b;
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --tabbar-height: 62px;
-  --miniplayer-height: 62px;
+  --tabbar-height: 64px;
+  --miniplayer-height: 64px;
 }
 
 * {
@@ -52,21 +52,13 @@ body,
 }
 
 .glass-panel {
-  background: rgba(24, 24, 24, 0.86);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  background: #181818;
   border: 1px solid var(--border-subtle);
 }
 
 .spotify-tabbar {
-  background: linear-gradient(
-    to top,
-    rgba(0, 0, 0, 0.98) 0%,
-    rgba(10, 10, 10, 0.92) 55%,
-    rgba(18, 18, 18, 0.45) 100%
-  );
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  background: #0d0d0e;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .safe-scroll {

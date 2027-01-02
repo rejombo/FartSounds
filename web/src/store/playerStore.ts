@@ -125,6 +125,7 @@ interface PlayerState {
   currentTime: number;
   duration: number;
   volume: number;
+  playbackRate: number;
   repeatMode: RepeatMode;
   isShuffled: boolean;
   ambientColor: string;
@@ -157,6 +158,7 @@ interface PlayerState {
   cycleRepeat: () => void;
   toggleShuffle: () => void;
   setVolume: (vol: number) => void;
+  setPlaybackRate: (rate: number) => void;
   setExpanded: (expanded: boolean) => void;
   updateTrackLikeLocal: (trackId: string, isLiked: boolean) => void;
   hydrateFromServer: () => Promise<void>;
@@ -197,6 +199,7 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTime: 0,
   duration: 0,
   volume: 1,
+  playbackRate: 1,
   repeatMode: 'off',
   isShuffled: false,
   ambientColor: '#2a1f45',
@@ -246,12 +249,14 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
           activeObjectUrl = URL.createObjectURL(blob);
           el.src = activeObjectUrl;
           el.volume = get().volume;
+          el.playbackRate = get().playbackRate;
           el.play().catch(() => get()._setIsPlaying(false));
           return;
         }
       }
       el.src = buildStreamUrl(track.id);
       el.volume = get().volume;
+      el.playbackRate = get().playbackRate;
       el.play().catch(() => {
         get()._setIsPlaying(false);
       });
@@ -451,6 +456,12 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     set({ volume: clamped });
     if (audioEl) audioEl.volume = clamped;
     saveLocalCache(get());
+  },
+
+  setPlaybackRate: (rate) => {
+    const clamped = Math.round(Math.max(0.5, Math.min(2.5, rate)) * 10) / 10;
+    set({ playbackRate: clamped });
+    if (audioEl) audioEl.playbackRate = clamped;
   },
 
   setExpanded: (expanded) => set({ isExpanded: expanded }),

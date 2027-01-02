@@ -32,33 +32,31 @@ export const AuthPage: React.FC = () => {
 
   return (
     <div
-      className="h-full w-full flex flex-col items-center justify-center px-6 relative overflow-hidden"
+      className="h-full w-full flex flex-col items-center justify-center px-6 relative overflow-hidden bg-[#121212]"
       style={{
-        background:
-          'linear-gradient(180deg, rgba(20,64,36,0.95) 0%, #121212 52%)',
         paddingTop: 'var(--safe-top)',
         paddingBottom: 'var(--safe-bottom)',
       }}
     >
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-16 h-16 rounded-full bg-[#1ed760] flex items-center justify-center shadow-[0_12px_36px_rgba(30,215,96,0.35)] mb-4">
-            <Disc3 className="w-9 h-9 text-black" strokeWidth={2.2} />
+          <div className="w-14 h-14 rounded-full bg-[#1ED760] flex items-center justify-center mb-4">
+            <Disc3 className="w-7 h-7 text-[#121212]" strokeWidth={1.75} />
           </div>
-          <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white">FartSounds</h1>
-          <p className="text-[14px] text-white/50 mt-1">Приватная музыкальная медиатека</p>
+          <h1 className="text-[28px] font-semibold text-[#EDEDED]">FartSounds</h1>
+          <p className="text-[14px] text-[#A1A1A6] mt-1">Приватная музыкальная медиатека</p>
         </div>
 
-        <div className="glass-panel rounded-3xl p-5 shadow-2xl">
-          <div className="grid grid-cols-2 p-1 rounded-2xl bg-white/[0.06] mb-5">
+        <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-5">
+          <div className="grid grid-cols-2 p-1 rounded-lg bg-[#242424] mb-5">
             <button
               type="button"
               onClick={() => {
                 setMode('login');
                 setError(null);
               }}
-              className={`h-10 rounded-xl text-[14px] font-semibold transition-all ${
-                mode === 'login' ? 'bg-white text-[#09090c] shadow' : 'text-white/60'
+              className={`h-10 rounded-md text-[14px] font-medium transition-colors ${
+                mode === 'login' ? 'bg-[#EDEDED] text-[#121212]' : 'text-[#A1A1A6]'
               }`}
             >
               Вход
@@ -69,8 +67,8 @@ export const AuthPage: React.FC = () => {
                 setMode('register');
                 setError(null);
               }}
-              className={`h-10 rounded-xl text-[14px] font-semibold transition-all ${
-                mode === 'register' ? 'bg-white text-[#09090c] shadow' : 'text-white/60'
+              className={`h-10 rounded-md text-[14px] font-medium transition-colors ${
+                mode === 'register' ? 'bg-[#EDEDED] text-[#121212]' : 'text-[#A1A1A6]'
               }`}
             >
               Инвайт
@@ -86,7 +84,7 @@ export const AuthPage: React.FC = () => {
               onChange={(e) => setUsername(e.target.value)}
               placeholder="Логин"
               required
-              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+              className="w-full h-12 px-4 rounded-lg bg-[#242424] border border-transparent text-[16px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
             />
             <input
               type="password"
@@ -95,7 +93,7 @@ export const AuthPage: React.FC = () => {
               onChange={(e) => setPassword(e.target.value)}
               placeholder="Пароль"
               required
-              className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+              className="w-full h-12 px-4 rounded-lg bg-[#242424] border border-transparent text-[16px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
             />
             {mode === 'register' && (
               <input
@@ -105,7 +103,7 @@ export const AuthPage: React.FC = () => {
                 onChange={(e) => setInviteCode(e.target.value)}
                 placeholder="Инвайт-код"
                 required
-                className="w-full h-12 px-4 rounded-xl bg-white/[0.06] border border-white/10 text-[16px] text-white placeholder:text-white/35 focus:outline-none focus:border-[#ff375f]"
+                className="w-full h-12 px-4 rounded-lg bg-[#242424] border border-transparent text-[16px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
               />
             )}
 
@@ -118,7 +116,7 @@ export const AuthPage: React.FC = () => {
             <button
               type="submit"
               disabled={loading}
-              className="w-full h-12 rounded-full bg-[#1ed760] text-black font-bold text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60 mt-2"
+              className="w-full h-12 rounded-lg bg-[#1ED760] text-[#121212] font-medium text-[15px] flex items-center justify-center gap-2 active:scale-[0.98] transition-transform disabled:opacity-60 mt-2"
             >
               {loading && <Loader2 className="w-4 h-4 animate-spin" />}
               {mode === 'login' ? 'Войти' : 'Создать аккаунт'}

@@ -105,8 +105,8 @@ export const SearchPage: React.FC = () => {
         className="px-4 pb-3 shrink-0"
         style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
       >
-        <h1 className="text-[28px] font-bold tracking-[-0.03em] text-white mb-3">
-          Поиск <span className="text-[#b3b3b3] font-medium text-[17px]">(для Вани)</span>
+        <h1 className="text-[28px] font-semibold text-[#EDEDED] mb-3">
+          Поиск <span className="text-[#85858B] font-normal text-[16px]">(для Вани)</span>
         </h1>
         <div className="relative">
           <Search className="w-[18px] h-[18px] text-black absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
@@ -126,7 +126,7 @@ export const SearchPage: React.FC = () => {
                 setInput('');
                 setDebouncedQuery('');
               }}
-              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-white/45 active:bg-white/10"
+              className="absolute right-2 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full flex items-center justify-center text-[#555555] active:bg-black/10"
             >
               <X className="w-4 h-4" />
             </button>
@@ -137,20 +137,20 @@ export const SearchPage: React.FC = () => {
       <div className="flex-1 safe-scroll pb-[148px]">
         {/* Soft preparation banner (no technical or origin details) */}
         {activeJobs.length > 0 && (
-          <div className="mx-4 mb-3 p-3 rounded-2xl glass-panel border border-white/10 space-y-2">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.08em] text-[#ff375f]">
+          <div className="mx-4 mb-3 p-3 rounded-xl bg-[#181818] border border-white/[0.08] space-y-2">
+            <div className="text-[12px] font-medium text-[#1ED760]">
               Подготовка треков ({activeJobs.length})
             </div>
             {activeJobs.map((job) => (
               <div key={job.id} className="flex items-center gap-3">
-                <Loader2 className="w-4 h-4 text-[#ff375f] animate-spin shrink-0" />
+                <Loader2 className="w-4 h-4 text-[#1ED760] animate-spin shrink-0" />
                 <div className="flex-1 min-w-0">
-                  <div className="text-[13.5px] font-medium text-white truncate">
+                  <div className="text-[14px] font-medium text-[#EDEDED] truncate">
                     {job.title || 'Трек'}
                   </div>
                   <div className="h-1 rounded-full bg-white/10 overflow-hidden mt-1">
                     <div
-                      className="h-full bg-[#ff375f] transition-all duration-300"
+                      className="h-full bg-[#1ED760] transition-[width] duration-300"
                       style={{ width: `${Math.max(12, job.progress_pct)}%` }}
                     />
                   </div>
@@ -168,9 +168,9 @@ export const SearchPage: React.FC = () => {
             </p>
           </div>
         ) : searchQuery.isFetching && results.length === 0 ? (
-          <div className="flex flex-col items-center justify-center py-20 gap-3 text-white/50">
-            <Loader2 className="w-7 h-7 animate-spin text-[#ff375f]" />
-            <span className="text-[14px]">Подбираем предложения…</span>
+          <div className="flex flex-col items-center justify-center py-20 gap-3 text-[#9C9B9A]">
+            <Loader2 className="w-7 h-7 animate-spin text-[#1ED760]" />
+            <span className="text-[14px]">Подбор предложений</span>
           </div>
         ) : results.length === 0 ? (
           <div className="text-center py-20 text-white/45 text-[15px]">
@@ -186,7 +186,7 @@ export const SearchPage: React.FC = () => {
               return (
                 <div
                   key={`${item.track_hash}-${item.itunes_id || item.genius_id || ''}`}
-                  className="flex items-center gap-3 px-4 py-2.5 min-h-[68px] border-b border-white/[0.06]"
+                  className="flex items-center gap-3 px-4 py-2.5 min-h-[68px] active:bg-[#242424] transition-colors"
                 >
                   <button
                     type="button"

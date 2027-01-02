@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { MotionConfig } from 'framer-motion';
-import { Loader2 } from 'lucide-react';
 import { FullPlayer } from './components/FullPlayer';
 import { MiniPlayer } from './components/MiniPlayer';
+import { SpotifySplash } from './components/SpotifySplash';
 import { TabBar, type TabKey } from './components/TabBar';
 import { Toast } from './components/Toast';
 import { AuthPage } from './pages/AuthPage';
@@ -42,18 +42,18 @@ export const App: React.FC = () => {
 
   if (isLoading) {
     return (
-      <div className="h-full w-full flex items-center justify-center bg-[#09090c]">
-        <Loader2 className="w-8 h-8 text-[#ff375f] animate-spin" />
-      </div>
+      <MotionConfig reducedMotion="user">
+        <SpotifySplash />
+      </MotionConfig>
     );
   }
 
   if (!isAuthenticated) {
     return (
-      <>
+      <MotionConfig reducedMotion="user">
         <Toast />
         <AuthPage />
-      </>
+      </MotionConfig>
     );
   }
 

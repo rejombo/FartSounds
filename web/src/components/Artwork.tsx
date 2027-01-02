@@ -21,9 +21,9 @@ export const Artwork: React.FC<ArtworkProps> = ({
   if (!src || failed) {
     return (
       <div
-        className={`${sizeClass} ${roundedClass} ${className} shrink-0 flex items-center justify-center bg-gradient-to-br from-white/10 to-white/[0.03] border border-white/10`}
+        className={`${sizeClass} ${roundedClass} ${className} shrink-0 flex items-center justify-center bg-[#242424] border border-white/[0.08]`}
       >
-        <Disc3 className="w-1/2 h-1/2 text-white/35" strokeWidth={1.6} />
+        <Disc3 className="w-1/2 h-1/2 text-[#85858B]" strokeWidth={1.5} />
       </div>
     );
   }

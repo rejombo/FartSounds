@@ -2,13 +2,9 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CheckCircle2,
-  Disc3,
   ExternalLink,
   HardDrive,
-  Heart,
-  ListMusic,
   LogOut,
-  Play,
   Send,
   Smartphone,
   Trash2,
@@ -81,55 +77,51 @@ export const ProfilePage: React.FC = () => {
       className="h-full safe-scroll max-w-2xl mx-auto px-4 pb-[156px]"
       style={{ paddingTop: 'calc(var(--safe-top) + 14px)' }}
     >
-      <h1 className="text-[30px] font-bold tracking-[-0.03em] text-white mb-5">Профиль</h1>
+      <h1 className="text-[28px] font-semibold text-[#EDEDED] mb-5">Профиль</h1>
 
       {/* User Card */}
-      <div className="rounded-2xl bg-[#181818] p-5 flex items-center gap-4 mb-5">
-        <div className="w-16 h-16 rounded-full bg-gradient-to-br from-[#1ed760] to-[#144024] flex items-center justify-center text-[26px] font-bold text-black uppercase shrink-0">
+      <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-5 flex items-center gap-4 mb-5">
+        <div className="w-14 h-14 rounded-full bg-[#242424] border border-white/[0.08] flex items-center justify-center text-[22px] font-medium text-[#EDEDED] uppercase shrink-0">
           {(user?.username || 'U').slice(0, 1)}
         </div>
         <div className="min-w-0">
-          <div className="text-[20px] font-bold text-white truncate">{user?.username}</div>
-          <div className="text-[13px] text-white/50 mt-0.5">
-            {user?.role === 'admin' ? 'Администратор' : 'Участник'} • FartSounds
+          <div className="text-[18px] font-semibold text-[#EDEDED] truncate">{user?.username}</div>
+          <div className="text-[13px] text-[#A1A1A6] mt-0.5">
+            {user?.role === 'admin' ? 'Администратор' : 'Участник'} · FartSounds
           </div>
         </div>
       </div>
 
-      {/* Stats Grid */}
+      {/* Stats Grid — numbers only, quiet neutral cards */}
       <div className="grid grid-cols-2 gap-3 mb-5">
-        <div className="rounded-xl bg-[#181818] p-4">
-          <Disc3 className="w-5 h-5 text-[#1ed760] mb-2" />
-          <div className="text-[26px] font-bold text-white tabular-nums">
+        <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-4">
+          <div className="text-[28px] font-medium text-[#EDEDED] tabular-nums leading-none">
             {stats?.total_tracks ?? 0}
           </div>
-          <div className="text-[12.5px] text-[#b3b3b3]">В медиатеке</div>
+          <div className="text-[12px] text-[#A1A1A6] mt-2">В медиатеке</div>
         </div>
-        <div className="rounded-xl bg-[#181818] p-4">
-          <Heart className="w-5 h-5 text-[#1ed760] mb-2" />
-          <div className="text-[26px] font-bold text-white tabular-nums">
+        <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-4">
+          <div className="text-[28px] font-medium text-[#EDEDED] tabular-nums leading-none">
             {stats?.liked_tracks ?? 0}
           </div>
-          <div className="text-[12.5px] text-[#b3b3b3]">Любимые</div>
+          <div className="text-[12px] text-[#A1A1A6] mt-2">Любимые</div>
         </div>
-        <div className="rounded-xl bg-[#181818] p-4">
-          <ListMusic className="w-5 h-5 text-[#b3b3b3] mb-2" />
-          <div className="text-[26px] font-bold text-white tabular-nums">
+        <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-4">
+          <div className="text-[28px] font-medium text-[#EDEDED] tabular-nums leading-none">
             {stats?.total_playlists ?? 0}
           </div>
-          <div className="text-[12.5px] text-[#b3b3b3]">Плейлисты</div>
+          <div className="text-[12px] text-[#A1A1A6] mt-2">Плейлисты</div>
         </div>
-        <div className="rounded-xl bg-[#181818] p-4">
-          <Play className="w-5 h-5 text-[#b3b3b3] mb-2" />
-          <div className="text-[26px] font-bold text-white tabular-nums">
+        <div className="rounded-xl bg-[#181818] border border-white/[0.08] p-4">
+          <div className="text-[28px] font-medium text-[#EDEDED] tabular-nums leading-none">
             {stats?.total_plays ?? 0}
           </div>
-          <div className="text-[12.5px] text-[#b3b3b3]">Прослушиваний</div>
+          <div className="text-[12px] text-[#A1A1A6] mt-2">Прослушиваний</div>
         </div>
       </div>
 
       {/* Telegram Storage & DM Delivery Card */}
-      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 mb-5">
+      <div className="rounded-xl bg-[#181818] p-4 mb-4">
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-start gap-3 min-w-0">
             <div className="w-10 h-10 rounded-xl bg-sky-500/15 flex items-center justify-center shrink-0">
@@ -167,7 +159,7 @@ export const ProfilePage: React.FC = () => {
                 type="button"
                 onClick={() => linkTgMutation.mutate()}
                 disabled={linkTgMutation.isPending}
-                className="h-10 px-4 rounded-xl bg-sky-500 text-white text-[13.5px] font-semibold flex items-center gap-1.5 active:bg-sky-500/80"
+                className="h-10 px-4 rounded-lg bg-[#1ED760] text-[#121212] text-[13px] font-medium flex items-center gap-1.5 active:opacity-85"
               >
                 <ExternalLink className="w-4 h-4" />
                 Привязать Telegram
@@ -178,7 +170,7 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* Offline Storage Card */}
-      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 flex items-center justify-between gap-3 mb-5">
+      <div className="rounded-xl bg-[#181818] p-4 flex items-center justify-between gap-3 mb-4">
         <div className="flex items-center gap-3 min-w-0">
           <HardDrive className="w-5 h-5 text-emerald-400 shrink-0" />
           <div className="min-w-0">
@@ -201,7 +193,7 @@ export const ProfilePage: React.FC = () => {
       </div>
 
       {/* iOS PWA Tip */}
-      <div className="rounded-2xl bg-white/[0.04] border border-white/[0.08] p-4 flex items-start gap-3 mb-5">
+      <div className="rounded-xl bg-[#181818] p-4 flex items-start gap-3 mb-5">
         <Smartphone className="w-5 h-5 text-white/60 shrink-0 mt-0.5" />
         <div className="text-[13px] leading-relaxed text-white/60">
           На iPhone откройте FartSounds в Safari, нажмите <strong className="text-white/85">«Поделиться»</strong> → <strong className="text-white/85">«На экран Домой»</strong>, чтобы запускать приложение на весь экран.
@@ -211,7 +203,7 @@ export const ProfilePage: React.FC = () => {
       <button
         type="button"
         onClick={handleLogout}
-        className="w-full h-12 rounded-2xl bg-white/[0.06] border border-white/[0.09] text-red-400 font-semibold text-[15px] flex items-center justify-center gap-2 active:bg-white/10 transition-colors"
+        className="w-full h-12 rounded-full bg-[#242424] text-[#E8E8E4] font-semibold text-[15px] flex items-center justify-center gap-2 active:bg-[#333333] transition-colors"
       >
         <LogOut className="w-4 h-4" />
         Выйти из аккаунта
