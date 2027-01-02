@@ -36,15 +36,12 @@ const DICT = {
     shareText: (username: string, url: string) =>
       `Мой профиль в FartSounds: ${username}\n${url}`,
     howToHomeTitle: 'Добавить на экран «Домой»',
-    howToHomeBody:
-      'Откройте FartSounds в Safari на iPhone, нажмите кнопку «Поделиться» внизу экрана и выберите «На экран «Домой»». Приложение будет запускаться на весь экран без рамок браузера.',
+    howToHomeBody: 'Safari → «Поделиться» → «На экран «Домой»».',
     howToUseTitle: 'Как добавлять треки',
-    howToUseBody:
-      'В Telegram отправьте любой аудиофайл боту @FartSounds1_bot — можно просто найти трек через инлайн-бота Deezer Music и переслать/отправить результат нашему боту. Трек автоматически сохранится и появится в медиатеке.',
+    howToUseBody: 'Отправляйте треки боту @FartSounds1_bot через @DeezerMusicBot.',
     companyTitle: 'Snus, inc',
     companyTagline: 'Чудо татарских технологий',
-    companyDesc:
-      'Приватный музыкальный сервис, собранный на коленке с душой и чак-чаком.',
+    companyDesc: 'Сделано гребнями для вафлей',
     filterAll: 'Все',
     filterRecent: 'Недавние',
     searchInLibrary: 'Поиск в медиатеке',
@@ -82,15 +79,12 @@ const DICT = {
     shareText: (username: string, url: string) =>
       `My FartSounds profile: ${username}\n${url}`,
     howToHomeTitle: 'Add to Home Screen',
-    howToHomeBody:
-      'Open FartSounds in Safari on iPhone, tap the Share button at the bottom, and choose "Add to Home Screen" to launch it full screen like a native app.',
+    howToHomeBody: 'Safari → Share → Add to Home Screen.',
     howToUseTitle: 'How to add tracks',
-    howToUseBody:
-      'Send any audio file to @FartSounds1_bot in Telegram — you can use the Deezer Music inline bot to find a track and send it straight to our bot. It appears in your library automatically.',
+    howToUseBody: 'Send tracks to @FartSounds1_bot via @DeezerMusicBot.',
     companyTitle: 'Snus, inc',
     companyTagline: 'A marvel of Tatar technology',
-    companyDesc:
-      'A private music service crafted with soul and chak-chak.',
+    companyDesc: 'Made by waffle combs',
     filterAll: 'All',
     filterRecent: 'Recent',
     searchInLibrary: 'Search in library',
@@ -128,15 +122,12 @@ const DICT = {
     shareText: (username: string, url: string) =>
       `Минем FartSounds профилем: ${username}\n${url}`,
     howToHomeTitle: 'Баш экранга өстәү',
-    howToHomeBody:
-      'iPhone’да Safari аша FartSounds ачыгыз, астагы «Уртаклашу» төймәсенә басыгыз һәм «Баш экранга» дигәнне сайлагыз. Кушымта тулы экранда ачылачак.',
+    howToHomeBody: 'Safari → «Уртаклашу» → «Баш экранга».',
     howToUseTitle: 'Треклар ничек өстәргә',
-    howToUseBody:
-      'Telegram’да @FartSounds1_bot ботына аудиофайл җибәрегез — Deezer Music инлайн-боты аша трек табып, туры безнең ботка җибәрергә була. Ул автоматик рәвештә медиатекада барлыкка киләчәк.',
+    howToUseBody: 'Трекларны @FartSounds1_bot ботына @DeezerMusicBot аша җибәрегез.',
     companyTitle: 'Snus, inc',
     companyTagline: 'Татар технологияләре могҗизасы',
-    companyDesc:
-      'Күңел һәм чәк-чәк белән ясалган шәхси музыкаль сервис.',
+    companyDesc: 'Вафли тараклары белән ясалган',
     filterAll: 'Барысы',
     filterRecent: 'Соңгылар',
     searchInLibrary: 'Медиатекадан эзләү',
