@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Disc3, Eye, EyeOff, Loader2 } from 'lucide-react';
+import { Eye, EyeOff, Loader2 } from 'lucide-react';
 import { useAuthStore } from '../store/authStore';
 
 export const AuthPage: React.FC = () => {
@@ -63,9 +63,12 @@ export const AuthPage: React.FC = () => {
     >
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 rounded-full bg-[#1ED760] flex items-center justify-center mb-4">
-            <Disc3 className="w-7 h-7 text-[#121212]" strokeWidth={1.75} />
-          </div>
+          <img
+            src="/icons/logo.png"
+            alt="FartSounds"
+            className="w-20 h-20 rounded-full object-cover mb-4 shadow-[0_8px_32px_rgba(30,215,96,0.25)]"
+            draggable={false}
+          />
           <h1 className="text-[28px] font-semibold text-[#EDEDED]">FartSounds</h1>
           <p className="text-[14px] text-[#A1A1A6] mt-1">Приватная аудиотека</p>
         </div>

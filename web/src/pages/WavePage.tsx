@@ -86,14 +86,27 @@ export const WavePage: React.FC = () => {
       }
     }
     if (item.preview_url) {
-      playPreview({
-        title: item.title,
-        artist: item.artist,
-        album: item.album,
-        cover_url: item.cover_url,
-        preview_url: item.preview_url,
-        duration_sec: 30,
-      });
+      const wavePreviews = items
+        .filter((i): i is typeof i & { preview_url: string } => Boolean(i.preview_url))
+        .map((i) => ({
+          title: i.title,
+          artist: i.artist,
+          album: i.album,
+          cover_url: i.cover_url,
+          preview_url: i.preview_url,
+          duration_sec: 30,
+        }));
+      playPreview(
+        {
+          title: item.title,
+          artist: item.artist,
+          album: item.album,
+          cover_url: item.cover_url,
+          preview_url: item.preview_url,
+          duration_sec: 30,
+        },
+        wavePreviews
+      );
       return;
     }
     showToast('Фрагмент недоступен');

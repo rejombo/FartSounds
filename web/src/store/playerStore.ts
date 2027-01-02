@@ -24,6 +24,11 @@ let syncTimer: number | null = null;
 let recordedPlayTrackId: string | null = null;
 let activeObjectUrl: string | null = null;
 
+/** Reads hardware audioEl.currentTime directly for silky-smooth 60/120fps rhythm games. */
+export function getLiveAudioTime(): number {
+  return audioEl ? audioEl.currentTime || 0 : 0;
+}
+
 function revokeActiveObjectUrl() {
   if (activeObjectUrl) {
     URL.revokeObjectURL(activeObjectUrl);
@@ -84,7 +89,11 @@ function ensureAudioElement(store: () => PlayerState): HTMLAudioElement {
     audioEl.addEventListener('ended', () => {
       const s = store();
       if (s.isPreview) {
-        s._setIsPlaying(false);
+        if (s.previewQueue.length > 1) {
+          s.nextTrack();
+        } else {
+          s._setIsPlaying(false);
+        }
         return;
       }
       if (s.repeatMode === 'one' && audioEl) {
@@ -119,6 +128,7 @@ export interface ToastMessage {
 interface PlayerState {
   currentTrack: Track | null;
   queue: Track[];
+  previewQueue: Track[];
   isPlaying: boolean;
   isExpanded: boolean;
   isPreview: boolean;
@@ -139,14 +149,24 @@ interface PlayerState {
   hydrateOfflineIds: () => Promise<void>;
   toggleOfflineTrack: (track: Track) => Promise<void>;
   clearOfflineCache: () => Promise<void>;
-  playPreview: (item: {
-    title: string;
-    artist: string;
-    album: string | null;
-    cover_url: string | null;
-    preview_url: string;
-    duration_sec?: number;
-  }) => void;
+  playPreview: (
+    item: {
+      title: string;
+      artist: string;
+      album: string | null;
+      cover_url: string | null;
+      preview_url: string;
+      duration_sec?: number;
+    },
+    contextPreviews?: {
+      title: string;
+      artist: string;
+      album: string | null;
+      cover_url: string | null;
+      preview_url: string;
+      duration_sec?: number;
+    }[]
+  ) => void;
   togglePlay: (forcePlay?: boolean) => void;
   pause: () => void;
   seekTo: (seconds: number) => void;
@@ -193,6 +213,7 @@ function saveLocalCache(state: PlayerState) {
 export const usePlayerStore = create<PlayerState>((set, get) => ({
   currentTrack: null,
   queue: [],
+  previewQueue: [],
   isPlaying: false,
   isExpanded: false,
   isPreview: false,
@@ -285,17 +306,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     }
   },
 
-  playPreview: (item) => {
+  playPreview: (item, contextPreviews) => {
     get().unlockAudio();
     const el = ensureAudioElement(get);
-    const fakeTrack: Track = {
-      id: `preview-${item.title}-${item.artist}`,
+    const toFakeTrack = (p: {
+      title: string;
+      artist: string;
+      album: string | null;
+      cover_url: string | null;
+      preview_url: string;
+      duration_sec?: number;
+    }): Track => ({
+      id: `preview-${p.title}-${p.artist}`,
       track_hash: 'preview',
-      title: item.title,
-      artist: item.artist,
-      album: item.album,
+      title: p.title,
+      artist: p.artist,
+      album: p.album,
       duration_sec: 30,
-      cover_url: item.cover_url,
+      cover_url: p.cover_url,
       dominant_color: null,
       status: 'ready',
       has_lyrics: false,
@@ -304,10 +332,21 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
       last_played_at: null,
       added_at: null,
       in_library: false,
-      stream_url: item.preview_url,
-    };
+      stream_url: p.preview_url,
+    });
+
+    const fakeTrack = toFakeTrack(item);
+    const nextPreviewQueue =
+      contextPreviews && contextPreviews.length > 0
+        ? contextPreviews.map(toFakeTrack)
+        : get().previewQueue.length > 0 &&
+          get().previewQueue.some((t) => t.id === fakeTrack.id)
+        ? get().previewQueue
+        : [fakeTrack];
+
     set({
       currentTrack: fakeTrack,
+      previewQueue: nextPreviewQueue,
       isPreview: true,
       currentTime: 0,
       duration: 30,
@@ -317,7 +356,6 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
     el.volume = get().volume;
     el.play().catch(() => {});
     updateMediaSessionMetadata(fakeTrack);
-    get().showToast('Фрагмент для ознакомления');
   },
 
   togglePlay: (forcePlay) => {
@@ -368,7 +406,24 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   nextTrack: () => {
-    const { queue, currentTrack, repeatMode, isShuffled } = get();
+    const { queue, previewQueue, isPreview, currentTrack, repeatMode, isShuffled } = get();
+    if (isPreview && previewQueue.length > 0) {
+      const idx = previewQueue.findIndex((t) => t.id === currentTrack?.id);
+      const nextIdx = (idx + 1) % previewQueue.length;
+      const next = previewQueue[nextIdx];
+      if (next && next.stream_url) {
+        get().playPreview({
+          title: next.title,
+          artist: next.artist,
+          album: next.album,
+          cover_url: next.cover_url,
+          preview_url: next.stream_url,
+          duration_sec: 30,
+        });
+      }
+      return;
+    }
+
     const readyQueue = queue.filter((t) => t.status === 'ready');
     if (readyQueue.length === 0) return;
 
@@ -395,9 +450,25 @@ export const usePlayerStore = create<PlayerState>((set, get) => ({
   },
 
   prevTrack: () => {
-    const { queue, currentTrack, currentTime } = get();
+    const { queue, previewQueue, isPreview, currentTrack, currentTime } = get();
     if (currentTime > 3) {
       get().seekTo(0);
+      return;
+    }
+    if (isPreview && previewQueue.length > 0) {
+      const idx = previewQueue.findIndex((t) => t.id === currentTrack?.id);
+      const prevIdx = idx > 0 ? idx - 1 : previewQueue.length - 1;
+      const prev = previewQueue[prevIdx];
+      if (prev && prev.stream_url) {
+        get().playPreview({
+          title: prev.title,
+          artist: prev.artist,
+          album: prev.album,
+          cover_url: prev.cover_url,
+          preview_url: prev.stream_url,
+          duration_sec: 30,
+        });
+      }
       return;
     }
     const readyQueue = queue.filter((t) => t.status === 'ready');

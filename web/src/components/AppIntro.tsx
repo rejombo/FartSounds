@@ -1,170 +1,136 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { Disc3, Volume2 } from 'lucide-react';
+import { Volume2 } from 'lucide-react';
 
 const PHRASES = [
-  'Добро пожаловать в FartSounds',
-  'Спасибо, что пользуетесь анальным инструментом',
-  'Наслаждайтесь процессом',
+  { text: 'Добро пожаловать в FartSounds', audio: '/audio/intro-1.mp3' },
+  { text: 'Спасибо, что пользуетесь анальным инструментом', audio: '/audio/intro-2.mp3' },
+  { text: 'Наслаждайтесь процессом', audio: '/audio/intro-3.mp3' },
 ];
-
-function pickRussianFemaleVoice(): SpeechSynthesisVoice | null {
-  if (typeof window === 'undefined' || !('speechSynthesis' in window)) return null;
-  const voices = window.speechSynthesis.getVoices() || [];
-  if (voices.length === 0) return null;
-
-  const ruVoices = voices.filter((v) => v.lang.toLowerCase().startsWith('ru'));
-  if (ruVoices.length === 0) return null;
-
-  const femaleHints = ['milena', 'katya', 'irina', 'elena', 'svetlana', 'google русский', 'anna', 'olga', 'female', 'woman', 'yandex', 'dariya'];
-  const preferred = ruVoices.find((v) =>
-    femaleHints.some((hint) => v.name.toLowerCase().includes(hint))
-  );
-  return preferred || ruVoices[0];
-}
 
 interface AppIntroProps {
   onDone: () => void;
 }
 
 export const AppIntro: React.FC<AppIntroProps> = ({ onDone }) => {
-  const [phraseIdx, setPhraseIdx] = useState(0);
-  const [started, setStarted] = useState(false);
-  const [needsTap, setNeedsTap] = useState(false);
-  const cancelledRef = useRef(false);
+  const [phaseIdx, setPhaseIdx] = useState(0);
+  const [playing, setPlaying] = useState(false);
+  const [awaitingTap, setAwaitingTap] = useState(false);
+  const [progress, setProgress] = useState(0);
   const runningRef = useRef(false);
+  const doneRef = useRef(false);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
 
   const finish = useCallback(() => {
-    if (cancelledRef.current) return;
-    cancelledRef.current = true;
+    if (doneRef.current) return;
+    doneRef.current = true;
     try {
+      audioRef.current?.pause();
       window.speechSynthesis?.cancel();
     } catch {
       // ignore
     }
-    onDone();
+    setProgress(100);
+    setTimeout(onDone, 320);
   }, [onDone]);
 
-  const speakSequence = useCallback(() => {
-    if (runningRef.current || cancelledRef.current) return;
-    if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      setTimeout(finish, 1800);
-      return;
-    }
-
-    runningRef.current = true;
-    setStarted(true);
-    setNeedsTap(false);
-
+  const speakFallback = useCallback((text: string, onEnd: () => void) => {
     try {
-      window.speechSynthesis.cancel();
+      if (!('speechSynthesis' in window)) {
+        setTimeout(onEnd, 2200);
+        return;
+      }
+      const voices = window.speechSynthesis.getVoices() || [];
+      const ru = voices.filter((v) => v.lang.toLowerCase().startsWith('ru'));
+      const female =
+        ru.find((v) =>
+          /milena|katya|irina|elena|svetlana|google русский|anna|olga|female|yandex/i.test(v.name)
+        ) || ru[0];
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = 'ru-RU';
+      u.rate = 0.96;
+      u.pitch = 1.15;
+      if (female) u.voice = female;
+      let called = false;
+      const done = () => {
+        if (called) return;
+        called = true;
+        onEnd();
+      };
+      u.onend = done;
+      u.onerror = done;
+      window.speechSynthesis.speak(u);
+      setTimeout(done, Math.max(2500, text.length * 75));
     } catch {
-      // ignore
+      setTimeout(onEnd, 2200);
     }
+  }, []);
 
-    const voice = pickRussianFemaleVoice();
-    let idx = 0;
+  const startSequence = useCallback(
+    (userInitiated: boolean) => {
+      if (runningRef.current || doneRef.current) return;
+      runningRef.current = true;
+      setPlaying(true);
+      setAwaitingTap(false);
 
-    const sayNext = () => {
-      if (cancelledRef.current) return;
-      if (idx >= PHRASES.length) {
-        window.setTimeout(finish, 350);
-        return;
-      }
+      let idx = 0;
 
-      setPhraseIdx(idx);
-      const utter = new SpeechSynthesisUtterance(PHRASES[idx]);
-      utter.lang = 'ru-RU';
-      utter.rate = 0.96;
-      utter.pitch = 1.12;
-      utter.volume = 1.0;
-      if (voice) utter.voice = voice;
-
-      let advanced = false;
-      const advance = () => {
-        if (advanced || cancelledRef.current) return;
-        advanced = true;
-        idx += 1;
-        window.setTimeout(sayNext, 260);
-      };
-
-      utter.onend = advance;
-      utter.onerror = () => {
-        // On mobile browsers where autoplay speech is blocked before gesture
-        if (idx === 0 && !started) {
-          runningRef.current = false;
-          setNeedsTap(true);
+      const playStep = () => {
+        if (doneRef.current) return;
+        if (idx >= PHRASES.length) {
+          finish();
           return;
         }
-        advance();
+        setPhaseIdx(idx);
+        setProgress(((idx + 0.15) / PHRASES.length) * 100);
+
+        const item = PHRASES[idx];
+        const audio = new Audio(item.audio);
+        audio.preload = 'auto';
+        audioRef.current = audio;
+
+        let advanced = false;
+        const advance = () => {
+          if (advanced || doneRef.current) return;
+          advanced = true;
+          setProgress(((idx + 1) / PHRASES.length) * 100);
+          idx += 1;
+          setTimeout(playStep, 220);
+        };
+
+        audio.onended = advance;
+        audio.onerror = () => {
+          speakFallback(item.text, advance);
+        };
+
+        audio.play().catch((err) => {
+          // Autoplay blocked by browser before gesture -> wait cleanly for tap (NOT skippable!)
+          if (!userInitiated && idx === 0 && (err?.name === 'NotAllowedError' || !audio.currentTime)) {
+            runningRef.current = false;
+            setPlaying(false);
+            setAwaitingTap(true);
+            return;
+          }
+          speakFallback(item.text, advance);
+        });
       };
 
-      try {
-        window.speechSynthesis.speak(utter);
-      } catch {
-        runningRef.current = false;
-        setNeedsTap(true);
-        return;
-      }
-
-      // Safety timer in case onend never fires on iOS Safari
-      const estMs = Math.max(2400, PHRASES[idx].length * 75);
-      window.setTimeout(() => {
-        if (!advanced && !cancelledRef.current && window.speechSynthesis.speaking) {
-          return;
-        }
-        advance();
-      }, estMs);
-    };
-
-    // Slight delay so voices list initializes cleanly
-    window.setTimeout(sayNext, 120);
-  }, [finish, started]);
+      playStep();
+    },
+    [finish, speakFallback]
+  );
 
   useEffect(() => {
-    cancelledRef.current = false;
-    runningRef.current = false;
-
-    const tryAutoStart = () => {
-      if (cancelledRef.current || runningRef.current) return;
-      const ua = navigator.userAgent.toLowerCase();
-      const isIOS = /iphone|ipad|ipod/.test(ua);
-      if (isIOS) {
-        // iOS Safari strictly requires a user tap to unlock SpeechSynthesis
-        setNeedsTap(true);
-        return;
-      }
-      speakSequence();
-      // If speechSynthesis didn't begin speaking shortly (autoplay blocked), show tap prompt
-      window.setTimeout(() => {
-        if (!cancelledRef.current && !window.speechSynthesis?.speaking && phraseIdx === 0) {
-          // keep visible cleanly; user can tap anytime
-        }
-      }, 650);
-    };
-
-    if ('speechSynthesis' in window && window.speechSynthesis.getVoices().length === 0) {
-      const handler = () => {
-        window.speechSynthesis.removeEventListener('voiceschanged', handler);
-        tryAutoStart();
-      };
-      window.speechSynthesis.addEventListener('voiceschanged', handler);
-      const fallback = window.setTimeout(() => {
-        window.speechSynthesis.removeEventListener('voiceschanged', handler);
-        tryAutoStart();
-      }, 500);
-      return () => {
-        cancelledRef.current = true;
-        window.clearTimeout(fallback);
-        window.speechSynthesis.removeEventListener('voiceschanged', handler);
-        window.speechSynthesis.cancel();
-      };
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (isIOS) {
+      setAwaitingTap(true);
+    } else {
+      startSequence(false);
     }
-
-    tryAutoStart();
     return () => {
-      cancelledRef.current = true;
+      doneRef.current = true;
       try {
+        audioRef.current?.pause();
         window.speechSynthesis?.cancel();
       } catch {
         // ignore
@@ -177,63 +143,108 @@ export const AppIntro: React.FC<AppIntroProps> = ({ onDone }) => {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-0 z-[150] bg-[#121212] flex flex-col items-center justify-center px-6 text-center no-select"
+      transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
       onClick={() => {
-        if (!runningRef.current) speakSequence();
+        if (awaitingTap && !playing) startSequence(true);
       }}
+      className="fixed inset-0 z-[200] bg-[#0e0f0e] flex flex-col items-center justify-center px-6 text-center no-select overflow-hidden"
     >
+      {/* Animated ambient fume glow behind logo */}
       <motion.div
-        initial={{ scale: 0.9, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
-        className="w-20 h-20 rounded-full bg-[#1ED760] flex items-center justify-center mb-5"
+        aria-hidden="true"
+        className="pointer-events-none absolute w-72 h-72 rounded-full"
+        style={{
+          background:
+            'radial-gradient(circle, rgba(30,215,96,0.28) 0%, rgba(164,185,78,0.12) 45%, transparent 72%)',
+        }}
+        animate={{ scale: [0.92, 1.18, 0.96], opacity: [0.65, 1, 0.7] }}
+        transition={{ duration: 3.2, repeat: Infinity, ease: 'easeInOut' }}
+      />
+
+      {/* Animated orbiting haze rings */}
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute w-48 h-48 rounded-full border border-[#1ED760]/25"
+        animate={{ scale: [1, 1.35], opacity: [0.55, 0] }}
+        transition={{ duration: 2.2, repeat: Infinity, ease: 'easeOut' }}
+      />
+      <motion.div
+        aria-hidden="true"
+        className="pointer-events-none absolute w-48 h-48 rounded-full border border-[#b8c456]/25"
+        animate={{ scale: [1, 1.45], opacity: [0.45, 0] }}
+        transition={{ duration: 2.2, delay: 1.1, repeat: Infinity, ease: 'easeOut' }}
+      />
+
+      {/* Animated Logo */}
+      <motion.div
+        initial={{ scale: 0.6, opacity: 0, rotate: -12 }}
+        animate={
+          playing
+            ? { scale: [1, 1.07, 1], opacity: 1, rotate: [0, 3, -3, 0] }
+            : { scale: 1, opacity: 1, rotate: 0 }
+        }
+        transition={
+          playing
+            ? { duration: 1.8, repeat: Infinity, ease: 'easeInOut' }
+            : { duration: 0.6, ease: [0.22, 1, 0.36, 1] }
+        }
+        className="relative z-10 w-32 h-32 rounded-full overflow-hidden shadow-[0_0_48px_rgba(30,215,96,0.4)] mb-6"
       >
-        <Disc3 className="w-10 h-10 text-[#121212]" strokeWidth={1.75} />
+        <img
+          src="/icons/logo.png"
+          alt="FartSounds"
+          className="w-full h-full object-cover"
+          draggable={false}
+        />
       </motion.div>
 
-      <h1 className="text-[32px] font-semibold text-[#EDEDED] tracking-[-0.02em] mb-4">
+      <motion.h1
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ delay: 0.15, duration: 0.45 }}
+        className="relative z-10 text-[34px] font-semibold text-[#EDEDED] tracking-[-0.02em]"
+      >
         FartSounds
-      </h1>
+      </motion.h1>
 
-      <div className="min-h-[56px] max-w-sm flex items-center justify-center">
+      {/* Active Phrase Subtitles */}
+      <div className="relative z-10 min-h-[64px] max-w-sm flex items-center justify-center mt-4">
         <motion.p
-          key={phraseIdx}
-          initial={{ opacity: 0, y: 6 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ duration: 0.25 }}
-          className="text-[16px] leading-snug text-[#A1A1A6]"
+          key={phaseIdx}
+          initial={{ opacity: 0, y: 10, filter: 'blur(4px)' }}
+          animate={{ opacity: 1, y: 0, filter: 'blur(0px)' }}
+          transition={{ duration: 0.35, ease: [0.22, 1, 0.36, 1] }}
+          className="text-[17px] font-medium leading-snug text-[#D8E2D6]"
         >
-          {PHRASES[phraseIdx]}
+          {PHRASES[phaseIdx].text}
         </motion.p>
       </div>
 
-      <div className="mt-10 flex items-center gap-3">
-        {needsTap && !started && (
-          <button
-            type="button"
-            onClick={(e) => {
-              e.stopPropagation();
-              speakSequence();
-            }}
-            className="h-11 px-6 rounded-full bg-[#1ED760] text-[#121212] text-[14px] font-medium flex items-center gap-2 active:scale-95 transition-transform"
-          >
-            <Volume2 className="w-4 h-4" />
-            Включить интро
-          </button>
-        )}
-
-        <button
+      {/* Unskippable progress bar or single start button if browser requires gesture */}
+      {awaitingTap && !playing ? (
+        <motion.button
           type="button"
+          initial={{ opacity: 0, scale: 0.92 }}
+          animate={{ opacity: 1, scale: 1 }}
+          whileTap={{ scale: 0.95 }}
           onClick={(e) => {
             e.stopPropagation();
-            finish();
+            startSequence(true);
           }}
-          className="h-11 px-6 rounded-full border border-white/25 text-[#EDEDED] text-[14px] font-medium active:bg-white/10 transition-colors"
+          className="relative z-10 mt-8 h-12 px-8 rounded-full bg-[#1ED760] text-[#121212] text-[15px] font-semibold flex items-center gap-2 shadow-[0_8px_28px_rgba(30,215,96,0.35)]"
         >
-          {started ? 'Пропустить' : 'Войти'}
-        </button>
-      </div>
+          <Volume2 className="w-5 h-5" />
+          Войти в FartSounds
+        </motion.button>
+      ) : (
+        <div className="relative z-10 mt-8 w-52 h-1 rounded-full bg-white/15 overflow-hidden">
+          <motion.div
+            className="h-full bg-[#1ED760]"
+            animate={{ width: `${progress}%` }}
+            transition={{ duration: 0.4, ease: [0.22, 1, 0.36, 1] }}
+          />
+        </div>
+      )}
     </motion.div>
   );
 };

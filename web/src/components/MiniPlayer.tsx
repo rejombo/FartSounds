@@ -14,6 +14,9 @@ export const MiniPlayer: React.FC = () => {
   const prevTrack = usePlayerStore((s) => s.prevTrack);
   const setExpanded = usePlayerStore((s) => s.setExpanded);
   const isPreview = usePlayerStore((s) => s.isPreview);
+  const previewQueueLen = usePlayerStore((s) => s.previewQueue.length);
+
+  const canSkip = !isPreview || previewQueueLen > 1;
 
   const touchStartRef = useRef<{ x: number; y: number; t: number } | null>(null);
   const swipedRef = useRef(false);
@@ -32,7 +35,7 @@ export const MiniPlayer: React.FC = () => {
   const handleTouchEnd = (e: React.TouchEvent) => {
     const start = touchStartRef.current;
     touchStartRef.current = null;
-    if (!start || isPreview) return;
+    if (!start) return;
     const touch = e.changedTouches[0];
     if (!touch) return;
 
@@ -42,8 +45,8 @@ export const MiniPlayer: React.FC = () => {
     const vx = dx / dt;
     const vy = dy / dt;
 
-    // Horizontal swipe on iPhone -> switch track
-    if (Math.abs(dx) > Math.abs(dy) * 1.25 && (Math.abs(dx) > 48 || Math.abs(vx) > 0.35)) {
+    // Horizontal swipe on iPhone -> switch track (works for library AND My Wave!)
+    if (canSkip && Math.abs(dx) > Math.abs(dy) * 1.25 && (Math.abs(dx) > 48 || Math.abs(vx) > 0.35)) {
       swipedRef.current = true;
       if (dx < 0) nextTrack();
       else prevTrack();
@@ -51,7 +54,7 @@ export const MiniPlayer: React.FC = () => {
     }
 
     // Vertical swipe up -> expand FullPlayer
-    if (dy < -36 || vy < -0.3) {
+    if (!isPreview && (dy < -36 || vy < -0.3)) {
       swipedRef.current = true;
       setExpanded(true);
     }
@@ -93,7 +96,7 @@ export const MiniPlayer: React.FC = () => {
         </div>
 
         <div className="flex items-center shrink-0" onClick={(e) => e.stopPropagation()}>
-          {!isPreview && (
+          {canSkip && (
             <button
               type="button"
               onClick={prevTrack}
@@ -115,7 +118,7 @@ export const MiniPlayer: React.FC = () => {
               <Play className="w-5 h-5 fill-[#EDEDED] ml-0.5" />
             )}
           </button>
-          {!isPreview && (
+          {canSkip && (
             <button
               type="button"
               onClick={nextTrack}
