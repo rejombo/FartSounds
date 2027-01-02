@@ -137,10 +137,17 @@ async def search_tracks(
     cache_hit = deduped is not None
 
     if deduped is None:
+        async def _safe(coro, timeout_sec: float = 5.0) -> list[dict]:
+            try:
+                return await asyncio.wait_for(coro, timeout=timeout_sec)
+            except Exception as exc:
+                logger.warning("Search provider timed out or failed: %s", exc)
+                return []
+
         itunes_items, deezer_items, genius_items = await asyncio.gather(
-            search_itunes(query, limit=40),
-            search_deezer(query, limit=40),
-            search_genius(query, limit=15),
+            _safe(search_itunes(query, limit=40), 5.0),
+            _safe(search_deezer(query, limit=40), 5.0),
+            _safe(search_genius(query, limit=15), 4.0),
         )
         deduped = _merge_and_rank(query, itunes_items, deezer_items, genius_items)
         if deduped:

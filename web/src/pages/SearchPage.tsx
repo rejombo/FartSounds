@@ -27,9 +27,20 @@ export const SearchPage: React.FC = () => {
 
   const searchQuery = useQuery({
     queryKey: ['search', debouncedQuery],
-    queryFn: ({ signal }) => api.search(debouncedQuery, signal),
+    queryFn: ({ signal }) => {
+      const controller = new AbortController();
+      const onAbort = () => controller.abort();
+      if (signal.aborted) controller.abort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+      const timer = window.setTimeout(() => controller.abort(), 9000);
+      return api.search(debouncedQuery, controller.signal).finally(() => {
+        window.clearTimeout(timer);
+        signal.removeEventListener('abort', onAbort);
+      });
+    },
     enabled: debouncedQuery.length >= 2,
     staleTime: 60_000,
+    retry: 0,
   });
 
   const jobsQuery = useQuery({
@@ -173,6 +184,19 @@ export const SearchPage: React.FC = () => {
           <div className="flex flex-col items-center justify-center py-20 gap-3 text-[#9C9B9A]">
             <Loader2 className="w-7 h-7 animate-spin text-[#1ED760]" />
             <span className="text-[14px]">Подбор предложений</span>
+          </div>
+        ) : searchQuery.isError && results.length === 0 ? (
+          <div className="text-center py-20 px-6 space-y-3">
+            <p className="text-[15px] text-[#A1A1A6]">
+              Поиск занял слишком много времени или сервер недоступен
+            </p>
+            <button
+              type="button"
+              onClick={() => searchQuery.refetch()}
+              className="h-9 px-5 rounded-full border border-white/25 text-[13px] font-medium text-[#EDEDED] active:bg-white/10"
+            >
+              Повторить
+            </button>
           </div>
         ) : results.length === 0 ? (
           <div className="text-center py-20 text-white/45 text-[15px]">
