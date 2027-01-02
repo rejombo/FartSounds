@@ -11,6 +11,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react';
+import { playFartSound } from '../lib/soundFx';
 import { usePlayerStore } from '../store/playerStore';
 import type { Track } from '../types';
 import { Artwork } from './Artwork';
@@ -168,7 +169,10 @@ export const TrackRow: React.FC<TrackRowProps> = ({
             <button
               type="button"
               disabled={track.in_library}
-              onClick={() => onAddToLibrary(track)}
+              onClick={() => {
+                playFartSound();
+                onAddToLibrary(track);
+              }}
               className={`min-w-[42px] min-h-[44px] rounded-full flex items-center justify-center transition-colors ${
                 track.in_library ? 'text-[#1ed760]' : 'text-[#b3b3b3] active:bg-white/10'
               }`}

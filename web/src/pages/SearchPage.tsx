@@ -5,6 +5,7 @@ import { Artwork } from '../components/Artwork';
 import { api } from '../lib/api';
 import { formatDuration } from '../lib/format';
 import { useT } from '../lib/i18n';
+import { playFartSound } from '../lib/soundFx';
 import { usePlayerStore } from '../store/playerStore';
 import type { SearchResultItem } from '../types';
 
@@ -219,7 +220,10 @@ export const SearchPage: React.FC = () => {
                   <button
                     type="button"
                     disabled={isInLib || isAdding}
-                    onClick={() => addMutation.mutate(item)}
+                    onClick={() => {
+                      playFartSound();
+                      addMutation.mutate(item);
+                    }}
                     className={`min-w-[44px] min-h-[44px] px-3 rounded-full flex items-center justify-center shrink-0 transition-colors ${
                       isInLib
                         ? 'text-[#1ed760] bg-[#1ed760]/12'
