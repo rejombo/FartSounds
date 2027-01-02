@@ -172,7 +172,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
               className={`min-w-[42px] min-h-[44px] rounded-full flex items-center justify-center transition-colors ${
                 track.in_library ? 'text-[#1ed760]' : 'text-[#b3b3b3] active:bg-white/10'
               }`}
-              aria-label={track.in_library ? 'В медиатеке' : 'Добавить'}
+              aria-label={track.in_library ? 'В аудиотеке' : 'Добавить'}
             >
               {track.in_library ? <Check className="w-5 h-5" /> : <Plus className="w-5 h-5" />}
             </button>

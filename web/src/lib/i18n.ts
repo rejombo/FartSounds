@@ -6,7 +6,7 @@ const LANG_KEY = 'fs_lang_v1';
 
 const DICT = {
   ru: {
-    tabLibrary: 'Медиатека',
+    tabLibrary: 'Аудиотека',
     tabSearch: 'Поиск (для Вани)',
     tabProfile: 'Профиль',
     liked: 'Любимые',
@@ -44,7 +44,7 @@ const DICT = {
     companyDesc: 'Сделано гребнями для вафлей',
     filterAll: 'Все',
     filterRecent: 'Недавние',
-    searchInLibrary: 'Поиск в медиатеке',
+    searchInLibrary: 'Поиск в аудиотеке',
     searchPlaceholder: 'Что хочешь послушать?',
     likedWord: 'любимых',
   },
@@ -92,7 +92,7 @@ const DICT = {
     likedWord: 'liked',
   },
   tt: {
-    tabLibrary: 'Медиатека',
+    tabLibrary: 'Аудиотека',
     tabSearch: 'Эзләү',
     tabProfile: 'Профиль',
     liked: 'Ошаганнар',
@@ -130,7 +130,7 @@ const DICT = {
     companyDesc: 'Вафли тараклары белән ясалган',
     filterAll: 'Барысы',
     filterRecent: 'Соңгылар',
-    searchInLibrary: 'Медиатекадан эзләү',
+    searchInLibrary: 'Аудиотекадан эзләү',
     searchPlaceholder: 'Нәрсә тыңлыйсың килә?',
     likedWord: 'ошаган',
   },

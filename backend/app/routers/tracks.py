@@ -1,4 +1,5 @@
 from datetime import datetime, timezone
+import html
 from typing import Literal, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
@@ -263,6 +264,20 @@ async def add_track(
     await db.refresh(job)
 
     await _enqueue_job(background_tasks, track.id, job.id)
+
+    if current_user.telegram_chat_id:
+        inline_query = f"@deezermusicbot {track.artist} {track.title}".strip()
+        msg_text = (
+            "Скопируй и отправь мне:\n"
+            f"<code>{html.escape(inline_query)}</code>"
+        )
+        background_tasks.add_task(
+            telegram_service.send_text_message,
+            current_user.telegram_chat_id,
+            msg_text,
+            None,
+            "HTML",
+        )
 
     return AddTrackResponse(
         state="processing",

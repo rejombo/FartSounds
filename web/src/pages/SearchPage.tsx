@@ -12,6 +12,7 @@ export const SearchPage: React.FC = () => {
   const qc = useQueryClient();
   const { t } = useT();
   const playTrack = usePlayerStore((s) => s.playTrack);
+  const playPreview = usePlayerStore((s) => s.playPreview);
   const showToast = usePlayerStore((s) => s.showToast);
 
   const [input, setInput] = useState('');
@@ -80,9 +81,9 @@ export const SearchPage: React.FC = () => {
       qc.invalidateQueries({ queryKey: ['library'] });
       qc.invalidateQueries({ queryKey: ['track-jobs'] });
       if (res.state === 'added') {
-        showToast('Добавлено в медиатеку');
+        showToast('Добавлено в аудиотеку');
       } else {
-        showToast('Трек подготавливается и скоро появится');
+        showToast('Отправлено в аудиотеку — проверь бота');
       }
     },
     onError: () => {
@@ -94,23 +95,30 @@ export const SearchPage: React.FC = () => {
   });
 
   const handleQuickListen = async (item: SearchResultItem) => {
-    // Only play full ready tracks — 30-second previews are temporarily disabled
     if (item.existing_track_id && item.stream_url) {
       try {
         const track = await api.getTrack(item.existing_track_id);
         playTrack(track);
         return;
       } catch {
-        // ignore and show hint below
+        // fallback to preview below
       }
     }
-    showToast('Нажмите «+», чтобы добавить полную версию трека');
+    if (item.preview_url) {
+      playPreview({
+        title: item.title,
+        artist: item.artist,
+        album: item.album,
+        cover_url: item.cover_url,
+        preview_url: item.preview_url,
+        duration_sec: 30,
+      });
+      return;
+    }
+    showToast('Фрагмент недоступен — нажмите «+», чтобы добавить трек');
   };
 
-  // Temporarily exclude 30-second snippet entries from search results
-  const results = (searchQuery.data?.items || []).filter(
-    (item) => item.duration_sec === 0 || item.duration_sec > 35
-  );
+  const results = searchQuery.data?.items || [];
 
   return (
     <div className="h-full flex flex-col max-w-2xl mx-auto bg-[#121212]">
@@ -177,7 +185,7 @@ export const SearchPage: React.FC = () => {
           <div className="text-center py-20 px-8">
             <Search className="w-12 h-12 text-white/15 mx-auto mb-3" />
             <p className="text-[15px] text-white/50">
-              Введите название песни или имя артиста, чтобы найти и добавить в медиатеку
+              Введите название песни или имя артиста, чтобы найти и добавить в аудиотеку
             </p>
           </div>
         ) : searchQuery.isFetching && results.length === 0 ? (
@@ -260,7 +268,7 @@ export const SearchPage: React.FC = () => {
                         ? 'text-white bg-[#282828] active:bg-[#383838]'
                         : 'text-black bg-[#1ed760] active:scale-95'
                     }`}
-                    aria-label={isInLib ? 'В медиатеке' : 'Добавить'}
+                    aria-label={isInLib ? 'В аудиотеке' : 'Добавить'}
                   >
                     {isAdding ? (
                       <Loader2 className="w-5 h-5 animate-spin" />

@@ -68,7 +68,7 @@ export const LibraryPage: React.FC = () => {
     mutationFn: (trackId: string) => api.removeFromLibrary(trackId),
     onSuccess: () => {
       qc.invalidateQueries({ queryKey: ['library'] });
-      showToast('Удалено из медиатеки');
+      showToast('Удалено из аудиотеки');
     },
   });
 
