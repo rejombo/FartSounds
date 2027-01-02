@@ -22,12 +22,17 @@ export default {
       },
       fontFamily: {
         sans: [
+          'Inter',
           '-apple-system',
           'BlinkMacSystemFont',
-          '"SF Pro Display"',
-          '"SF Pro Text"',
-          'Inter',
           '"Helvetica Neue"',
+          'sans-serif',
+        ],
+        display: [
+          'Manrope',
+          'Inter',
+          '-apple-system',
+          'BlinkMacSystemFont',
           'sans-serif',
         ],
       },
