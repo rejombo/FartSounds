@@ -1,7 +1,7 @@
 /**
- * Layer 6: Decor & Triggers Layer
- * Runs STRICTLY AFTER validation/playability passes!
- * Produces section palettes, beat pulse schedules, camera shake triggers, and motif metadata.
+ * Layer 6: Decor & Triggers Layer (runs STRICTLY AFTER validation passes!)
+ * Syncs background palettes, pulse triggers, and camera shake triggers directly
+ * to real detected drops, kicks, snares, and section transitions.
  */
 import { BeatMap, GameMode, SectionKind } from './contracts';
 
@@ -23,9 +23,16 @@ export interface CameraShakeTrigger {
   durationSec: number;
 }
 
+export interface PulseTrigger {
+  timeSec: number;
+  strength: number; // 0..1
+  band: 'kick' | 'snare' | 'drop';
+}
+
 export interface DecorPlan {
   sections: SectionDecor[];
   shakeTriggers: CameraShakeTrigger[];
+  pulseTriggers: PulseTrigger[];
   accentForMode: Record<GameMode, string>;
 }
 
@@ -67,27 +74,44 @@ export function buildDecorPlan(beatMap: BeatMap, ambientColor?: string): DecorPl
     motif: MODE_MOTIF[sec.mode],
   }));
 
-  // Subtle camera shake strictly on drops & major section transitions
   const shakeTriggers: CameraShakeTrigger[] = [];
+  for (const drop of beatMap.drops) {
+    shakeTriggers.push({
+      timeSec: drop.timeSec,
+      intensity: Math.max(0.65, drop.strength),
+      durationSec: 0.28,
+    });
+  }
   for (const beat of beatMap.beats) {
-    if (beat.isDrop) {
+    if (beat.isSectionStart && beat.beatIndex > 0) {
       shakeTriggers.push({
         timeSec: beat.timeSec,
-        intensity: 0.75,
-        durationSec: 0.22,
-      });
-    } else if (beat.isSectionStart && beat.beatIndex > 0) {
-      shakeTriggers.push({
-        timeSec: beat.timeSec,
-        intensity: 0.4,
+        intensity: 0.38,
         durationSec: 0.16,
       });
     }
   }
+  shakeTriggers.sort((a, b) => a.timeSec - b.timeSec);
+
+  // Real kick/snare/drop pulse triggers synced to audio transients!
+  const pulseTriggers: PulseTrigger[] = [];
+  for (const d of beatMap.drops) {
+    pulseTriggers.push({ timeSec: d.timeSec, strength: 1, band: 'drop' });
+  }
+  for (const o of beatMap.onsets) {
+    if (o.band === 'hi') continue;
+    pulseTriggers.push({
+      timeSec: o.timeSec,
+      strength: o.strength,
+      band: o.band,
+    });
+  }
+  pulseTriggers.sort((a, b) => a.timeSec - b.timeSec);
 
   return {
     sections,
     shakeTriggers,
+    pulseTriggers,
     accentForMode,
   };
 }

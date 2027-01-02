@@ -1,22 +1,36 @@
 /**
- * Procedural Geometry Dash Level Generator — 6-Layer Pipeline
- * 1. Audio Analysis Layer (audioAnalysis.ts)
- * 2. Physics & Grid Contract (contracts.ts + physics.ts)
- * 3. Pattern Library / Chunks (patterns.ts)
- * 4. Assembler & Rhythm Mapper (assembler.ts)
- * 5. Validator / Sim Bot (validator.ts)
- * 6. Decor & Triggers Layer (decor.ts) — strictly AFTER validation passes
+ * Procedural Geometry Dash Level Generator — 6-Layer Pipeline (v2)
+ * Driven by real waveform Drop & Beat Map analysis (gdforge + EditorAI + gmdbuilder).
  */
 import { assembleLevel } from './assembler';
-import { analyzeTrack, extractEnergyFromAudioBuffer } from './audioAnalysis';
-import { BeatMap, GeneratedLevel, SpeedSegment } from './contracts';
+import {
+  analyzePcmSignal,
+  analyzeTrack,
+  analyzeTrackProcedural,
+  decodeAndAnalyzeTrack,
+  estimateBpmFromOnsetFlux,
+} from './audioAnalysis';
+import {
+  BeatMap,
+  DEFAULT_GENERATOR_CONFIG,
+  GeneratedLevel,
+  GeneratorConfig,
+  SpeedSegment,
+} from './contracts';
 import { buildDecorPlan, DecorPlan } from './decor';
 import { validateAndRepairLevel, ValidationReport } from './validator';
 
 export * from './contracts';
 export * from './physics';
-export { extractEnergyFromAudioBuffer };
-export type { DecorPlan, SectionDecor, CameraShakeTrigger } from './decor';
+export * from './builders';
+export {
+  analyzePcmSignal,
+  analyzeTrack,
+  analyzeTrackProcedural,
+  decodeAndAnalyzeTrack,
+  estimateBpmFromOnsetFlux,
+};
+export type { DecorPlan, SectionDecor, CameraShakeTrigger, PulseTrigger } from './decor';
 export type { ValidationReport } from './validator';
 
 export interface GeneratedBundle {
@@ -28,36 +42,45 @@ export interface GeneratedBundle {
   decor: DecorPlan;
 }
 
-export function generateLevelForTrack(params: {
+export function generateLevelFromBeatMap(params: {
   seed: string;
-  durationSec: number;
-  bpm: number;
+  beatMap: BeatMap;
   ambientColor?: string;
-  externalEnergyCurve?: number[];
+  config?: GeneratorConfig;
 }): GeneratedBundle {
-  // Layer 1: Audio Analysis
-  const beatMap = analyzeTrack(
-    params.seed,
-    params.durationSec,
-    params.bpm,
-    params.externalEnergyCurve,
-  );
+  const cfg = params.config ?? DEFAULT_GENERATOR_CONFIG;
 
-  // Layer 2–4: Assemble rhythm-synced chunks on beat anchors
-  const assembled = assembleLevel(params.seed, beatMap);
+  // Layer 2–4: Assemble strictly on beats/onsets/drops
+  const assembled = assembleLevel(params.seed, params.beatMap, cfg);
 
-  // Layer 5: Deterministic Sim Bot Validator & Repair
-  const validation = validateAndRepairLevel(assembled);
+  // Layer 5: Anti-Garbage Gate (schema autoscan + orb floor filter + Sim Bot surgical repair)
+  const validation = validateAndRepairLevel(assembled, cfg);
 
-  // Layer 6: Decor & Triggers (strictly AFTER playability passes)
-  const decor = buildDecorPlan(beatMap, params.ambientColor);
+  // Layer 6: Decor & Triggers synced to real kicks/snares/drops (strictly post-validation)
+  const decor = buildDecorPlan(params.beatMap, params.ambientColor);
 
   return {
     level: validation.assembled.level,
-    beatMap,
+    beatMap: params.beatMap,
     timeline: validation.assembled.timeline,
     endX: validation.assembled.endX,
     validation,
     decor,
   };
+}
+
+export function generateLevelForTrack(params: {
+  seed: string;
+  durationSec: number;
+  bpm: number;
+  ambientColor?: string;
+  config?: GeneratorConfig;
+}): GeneratedBundle {
+  const beatMap = analyzeTrackProcedural(params.seed, params.durationSec, params.bpm);
+  return generateLevelFromBeatMap({
+    seed: params.seed,
+    beatMap,
+    ambientColor: params.ambientColor,
+    config: params.config,
+  });
 }

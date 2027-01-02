@@ -1,7 +1,7 @@
 /**
- * Layer 2: Physics & Grid Contract + Exact Data Contracts
+ * Layer 2: Physics & Grid Contract + Exact Data Contracts + gmdbuilder-style Schemas
  * Single source of truth for world geometry, speeds, jump arcs, hitboxes,
- * and all data structures passed between generator layers.
+ * real audio Drop & Beat Map types, and immediate schema autoscan validation.
  */
 
 export type GameMode = 'cube' | 'ship' | 'ball' | 'ufo' | 'wave';
@@ -46,9 +46,30 @@ export interface GeneratedLevel {
   checkpointsX: number[];
 }
 
-// --- Extended Internal Layer Contracts (do not break required interfaces above) ---
+// --- Real Drop & Beat Map Extensions ---
 
-export type SectionKind = 'intro' | 'verse' | 'buildup' | 'drop' | 'bridge' | 'outro';
+export type SectionKind = 'intro' | 'buildup' | 'drop' | 'breakdown' | 'outro';
+export type OnsetBand = 'kick' | 'snare' | 'hi';
+
+export interface OnsetEvent {
+  timeSec: number;
+  strength: number; // 0..1 normalized
+  band: OnsetBand;
+}
+
+export interface EnergyWindow {
+  startSec: number;
+  endSec: number;
+  rms: number; // 0..1 normalized
+  transientDensity: number; // onsets/sec normalized 0..1
+}
+
+export interface DropMarker {
+  timeSec: number;
+  energyJump: number; // positive delta before -> after
+  densityJump: number;
+  strength: number; // 0..1
+}
 
 export interface EnergySection {
   index: number;
@@ -58,14 +79,19 @@ export interface EnergySection {
   startTimeSec: number;
   endTimeSec: number;
   avgEnergy: number; // 0..1
+  transientDensity: number; // 0..1
   mode: GameMode;
   speed: SpeedMultiplier;
 }
 
 export interface BeatMap extends AudioAnalysis {
+  analysisSource: 'waveform' | 'procedural';
   timeSignature: [number, number];
   beats: BeatEvent[];
   energyCurve: number[]; // sampled per beat, 0..1
+  rmsWindows: EnergyWindow[]; // 0.5–2s sliding energy windows
+  onsets: OnsetEvent[]; // kick / snare / hi transients
+  drops: DropMarker[]; // detected sharp energy + transient jumps
   sections: EnergySection[];
 }
 
@@ -76,19 +102,15 @@ export interface SpeedSegment {
   pxPerSec: number;
 }
 
-export interface PlacedChunk {
-  id: string;
-  templateId: string;
+export interface PlacedSection {
+  index: number;
+  kind: SectionKind;
   mode: GameMode;
   speed: SpeedMultiplier;
   startX: number;
   endX: number;
   startTimeSec: number;
   endTimeSec: number;
-  difficulty: number; // 0 = breather, 1 = easy, 2 = medium, 3 = hard
-  isBreather: boolean;
-  entryMode: GameMode;
-  entrySpeed: SpeedMultiplier;
   objects: LevelObject[];
 }
 
@@ -98,6 +120,29 @@ export interface AABB {
   bottom: number; // world y (0 = floor)
   top: number; // world y
 }
+
+// --- Configurable Generator Parameters ---
+
+export interface GeneratorConfig {
+  /** Minimum fraction of a jump arc clearance required between ground hazards. */
+  minGapArcFactor: number;
+  /** Minimum time (s) between consecutive user inputs per mode. */
+  minReactionSec: number;
+  /** Enable wave/ship/ball/ufo mode switches on buildup/drop/breakdown. */
+  allowModeSwitches: boolean;
+  /** Max difficulty multiplier (0.7..1.25). */
+  intensityScale: number;
+  /** Floor safety threshold (gdforge-style orb ground filter, world units). */
+  orbFloorSafeMinY: number;
+}
+
+export const DEFAULT_GENERATOR_CONFIG: GeneratorConfig = {
+  minGapArcFactor: 0.78,
+  minReactionSec: 0.24,
+  allowModeSwitches: true,
+  intensityScale: 1.0,
+  orbFloorSafeMinY: 28,
+};
 
 // --- Single Source of Truth Physics & Grid Constants ---
 
@@ -113,6 +158,18 @@ export const SPEED_PX_PER_SEC: Record<SpeedMultiplier, number> = {
   3: 528,   // 12.0 tiles/s
   4: 616,   // 14.0 tiles/s
 };
+
+export const VALID_MODES: readonly GameMode[] = ['cube', 'ship', 'ball', 'ufo', 'wave'];
+export const VALID_SPEEDS: readonly SpeedMultiplier[] = [0.5, 1, 2, 3, 4];
+export const VALID_OBJECT_TYPES: readonly LevelObject['type'][] = [
+  'block',
+  'spike',
+  'orb_yellow',
+  'orb_pink',
+  'pad_yellow',
+  'portal_mode',
+  'portal_speed',
+];
 
 export const PHYSICS = {
   fixedDt: 1 / 120,
@@ -157,6 +214,40 @@ export const PHYSICS = {
   spikeHeightRatio: 0.74,
 } as const;
 
+// --- gmdbuilder-inspired Strict Object Schema Validation ---
+
+export interface SchemaIssue {
+  objectId: string;
+  reason: string;
+}
+
+export function isValidObject(obj: LevelObject): SchemaIssue | null {
+  if (!obj.id || typeof obj.id !== 'string') {
+    return { objectId: String(obj.id), reason: 'missing_id' };
+  }
+  if (!Number.isFinite(obj.x) || obj.x < -TILE_SIZE) {
+    return { objectId: obj.id, reason: 'invalid_x' };
+  }
+  if (!Number.isFinite(obj.y) || obj.y < 0 || obj.y > PLAYFIELD_HEIGHT - TILE_SIZE * 0.5) {
+    return { objectId: obj.id, reason: 'y_out_of_bounds' };
+  }
+  if (!VALID_OBJECT_TYPES.includes(obj.type)) {
+    return { objectId: obj.id, reason: 'unknown_type' };
+  }
+  if (obj.type === 'portal_mode' && (!obj.mode || !VALID_MODES.includes(obj.mode))) {
+    return { objectId: obj.id, reason: 'invalid_portal_mode' };
+  }
+  if (obj.type === 'portal_speed' && (!obj.speed || !VALID_SPEEDS.includes(obj.speed))) {
+    return { objectId: obj.id, reason: 'invalid_portal_speed' };
+  }
+  if (obj.rotation !== undefined && (!Number.isFinite(obj.rotation) || (obj.rotation !== 0 && obj.rotation !== 180))) {
+    return { objectId: obj.id, reason: 'invalid_rotation' };
+  }
+  return null;
+}
+
+// --- Physics Envelope Helpers ---
+
 /** Exact theoretical cube jump peak height (world units). */
 export function maxJumpHeight(vel: number = PHYSICS.cubeJumpVel, gravity: number = PHYSICS.cubeGravity): number {
   return (vel * vel) / (2 * gravity);
@@ -166,6 +257,32 @@ export function maxJumpHeight(vel: number = PHYSICS.cubeJumpVel, gravity: number
 export function jumpDistanceWorld(speed: SpeedMultiplier, vel: number = PHYSICS.cubeJumpVel): number {
   const airTime = (2 * vel) / PHYSICS.cubeGravity;
   return airTime * SPEED_PX_PER_SEC[speed];
+}
+
+/** Exact minimum spacing between separate ground hazards based on vx and jump arc. */
+export function minGroundClearanceX(speed: SpeedMultiplier, arcFactor = 0.78): number {
+  return Math.max(TILE_SIZE * 2.2, jumpDistanceWorld(speed) * arcFactor);
+}
+
+/** Exact ball vertical flip travel distance at current speed (world units). */
+export function ballFlipDistanceX(speed: SpeedMultiplier): number {
+  const travelY = PLAYFIELD_HEIGHT - PLAYER_SIZE;
+  const flipTime = Math.sqrt((2 * travelY) / PHYSICS.ballGravity);
+  return flipTime * SPEED_PX_PER_SEC[speed];
+}
+
+/** Exact parabolic time until hitting floor y=0 (from gdforge floor_collision_time). */
+export function floorCollisionTime(y0: number, v0: number, gravity: number = PHYSICS.cubeGravity): number | null {
+  const a = 0.5 * gravity;
+  const b = -v0;
+  const c = -y0;
+  const disc = b * b - 4 * a * c;
+  if (disc < 0 || Math.abs(a) < 1e-12) return null;
+  const r = Math.sqrt(disc);
+  const t1 = (-b - r) / (2 * a);
+  const t2 = (-b + r) / (2 * a);
+  const pos = [t1, t2].filter((t) => t > 1e-6);
+  return pos.length > 0 ? Math.min(...pos) : null;
 }
 
 export function getPlayerSolidBox(x: number, y: number): AABB {

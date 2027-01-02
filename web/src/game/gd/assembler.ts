@@ -1,43 +1,44 @@
 /**
- * Layer 4: Assembler & Rhythm Mapper
- * Places mode/speed portals strictly on section/drop beat anchors,
- * snaps chunks onto BeatEvent anchors, inserts safe breathers between hard segments,
- * and computes checkpointsX[] + monotonic speed timeline.
+ * Layer 4: Onset/Beat/Drop-Driven Level Assembler
+ * Zero blind random placement: every obstacle cluster is anchored to a real
+ * kick/snare onset or beat timestamp inside its musical section
+ * (intro | buildup | drop | breakdown | outro), gated by current vx & physics clearance.
  */
+import {
+  buildPatternForAnchor,
+  getSpeedVx,
+} from './builders';
 import {
   BeatMap,
   createRng,
+  DEFAULT_GENERATOR_CONFIG,
   GameMode,
   GeneratedLevel,
+  GeneratorConfig,
   LevelObject,
-  PlacedChunk,
+  minGroundClearanceX,
+  PlacedSection,
   PLAYFIELD_HEIGHT,
-  SPEED_PX_PER_SEC,
   SpeedMultiplier,
   SpeedSegment,
   TILE_SIZE,
   timeToWorldX,
 } from './contracts';
-import {
-  getBreatherTemplate,
-  getCandidatesForMode,
-  instantiateTemplate,
-} from './patterns';
 
 export interface AssembledLevel {
   level: GeneratedLevel;
-  chunks: PlacedChunk[];
+  sections: PlacedSection[];
   timeline: SpeedSegment[];
   endX: number;
 }
 
-export function flattenLevelObjects(
+export function flattenSections(
   portals: LevelObject[],
-  chunks: PlacedChunk[],
+  sections: PlacedSection[],
 ): LevelObject[] {
   const all: LevelObject[] = [...portals];
-  for (const ch of chunks) {
-    for (const o of ch.objects) {
+  for (const s of sections) {
+    for (const o of s.objects) {
       all.push(o);
     }
   }
@@ -45,202 +46,183 @@ export function flattenLevelObjects(
   return all;
 }
 
-export function assembleLevel(seed: string, beatMap: BeatMap): AssembledLevel {
-  const rng = createRng(`${seed}:assemble`);
-  const chunks: PlacedChunk[] = [];
+export function assembleLevel(
+  seed: string,
+  beatMap: BeatMap,
+  config: GeneratorConfig = DEFAULT_GENERATOR_CONFIG,
+): AssembledLevel {
+  const rng = createRng(`${seed}:assemble_v2`);
   const portals: LevelObject[] = [];
+  const placedSections: PlacedSection[] = [];
   const checkpointsX: number[] = [];
 
-  // 1) Build exact monotonic speed timeline from section anchors
+  // 1) Monotonic piecewise-linear speed timeline from section transitions
+  const firstSpeed: SpeedMultiplier = beatMap.sections[0]?.speed ?? 1;
   const timeline: SpeedSegment[] = [
     {
       timeSec: 0,
       x: 0,
-      speed: beatMap.sections[0]?.speed ?? 1,
-      pxPerSec: SPEED_PX_PER_SEC[beatMap.sections[0]?.speed ?? 1],
+      speed: firstSpeed,
+      pxPerSec: getSpeedVx(firstSpeed),
     },
   ];
 
-  let curSpeed: SpeedMultiplier = timeline[0].speed;
-  let curMode: GameMode = 'cube';
+  let curSpeed: SpeedMultiplier = firstSpeed;
+  let curMode: GameMode = config.allowModeSwitches ? (beatMap.sections[0]?.mode ?? 'cube') : 'cube';
 
   for (let i = 1; i < beatMap.sections.length; i++) {
     const sec = beatMap.sections[i];
     const t = sec.startTimeSec;
     const prev = timeline[timeline.length - 1];
     const anchorX = prev.x + (t - prev.timeSec) * prev.pxPerSec;
+    const targetMode: GameMode = config.allowModeSwitches ? sec.mode : 'cube';
+    const targetSpeed: SpeedMultiplier = sec.speed;
 
-    if (sec.speed !== curSpeed) {
+    let portalShift = 0;
+    if (targetSpeed !== curSpeed) {
       timeline.push({
         timeSec: t,
         x: anchorX,
-        speed: sec.speed,
-        pxPerSec: SPEED_PX_PER_SEC[sec.speed],
+        speed: targetSpeed,
+        pxPerSec: getSpeedVx(targetSpeed),
       });
       portals.push({
         id: `portal_speed_${sec.index}`,
         x: anchorX,
         y: 0,
         type: 'portal_speed',
-        speed: sec.speed,
+        speed: targetSpeed,
       });
-      curSpeed = sec.speed;
+      curSpeed = targetSpeed;
+      portalShift = TILE_SIZE * 1.4;
     }
 
-    if (sec.mode !== curMode) {
+    if (targetMode !== curMode) {
       portals.push({
         id: `portal_mode_${sec.index}`,
-        x: anchorX + (sec.speed !== prev.speed ? TILE_SIZE * 1.4 : 0),
+        x: anchorX + portalShift,
         y: 0,
         type: 'portal_mode',
-        mode: sec.mode,
+        mode: targetMode,
       });
-      curMode = sec.mode;
+      curMode = targetMode;
     }
 
-    // Place a checkpoint on every section transition (safe breather follows!)
-    if (anchorX > TILE_SIZE * 12) {
+    if (anchorX > TILE_SIZE * 14) {
       checkpointsX.push(anchorX);
     }
   }
 
-  // 2) Assemble rhythm-locked chunks inside each section
-  let chunkCounter = 0;
-  let prevWasHard = false;
-
+  // 2) Walk REAL onsets (kick/snare) & beats inside each section
+  let objGroupCounter = 0;
   for (const sec of beatMap.sections) {
+    const secMode: GameMode = config.allowModeSwitches ? sec.mode : 'cube';
+    const secSpeed: SpeedMultiplier = sec.speed;
+    const vx = getSpeedVx(secSpeed);
+
     const secStartX = timeToWorldX(sec.startTimeSec, timeline);
     const secEndX = timeToWorldX(sec.endTimeSec, timeline);
-    const portalClearance = sec.index === 0 ? TILE_SIZE * 7 : TILE_SIZE * 4.5;
-    let cursorX = secStartX + portalClearance;
-    const safeEndX = secEndX - TILE_SIZE * 4;
+    // Landing buffer after every portal (guarantees readable transition!)
+    const entryPad = sec.index === 0 ? TILE_SIZE * 8 : Math.max(TILE_SIZE * 5.2, vx * 0.55);
+    const exitPad = TILE_SIZE * 3.8;
+    let cursorX = secStartX + entryPad;
+    const safeEndX = secEndX - exitPad;
 
-    // Start each section with a brief breathing room if it switches mode or is intro
-    if (sec.index > 0 || sec.kind === 'intro') {
-      const breather = getBreatherTemplate(sec.mode);
-      const bWidth = Math.min(breather.widthTiles * TILE_SIZE, Math.max(0, safeEndX - cursorX));
-      if (bWidth >= TILE_SIZE * 3) {
-        const bId = `chunk_${chunkCounter++}`;
-        chunks.push({
-          id: bId,
-          templateId: breather.id,
-          mode: sec.mode,
-          speed: sec.speed,
-          startX: cursorX,
-          endX: cursorX + bWidth,
-          startTimeSec: sec.startTimeSec,
-          endTimeSec: sec.endTimeSec,
-          difficulty: 0,
-          isBreather: true,
-          entryMode: sec.mode,
-          entrySpeed: sec.speed,
-          objects: [],
-        });
-        cursorX += bWidth;
-      }
-      prevWasHard = false;
-    }
-
-    // Collect BeatEvent anchors inside this section to snap chunk starts
+    // Collect real kick/snare onsets inside this section window
+    const secOnsets = beatMap.onsets.filter(
+      (o) => o.timeSec >= sec.startTimeSec && o.timeSec < sec.endTimeSec && o.band !== 'hi',
+    );
     const secBeats = beatMap.beats.filter(
       (b) => b.beatIndex >= sec.startBeat && b.beatIndex < sec.endBeat,
     );
 
-    while (cursorX < safeEndX - TILE_SIZE * 7) {
-      // Snap cursorX forward to nearest upcoming beat anchor (within 3 tiles)
-      const anchor = secBeats.find((b) => {
-        const bx = timeToWorldX(b.timeSec, timeline);
-        return bx >= cursorX && bx <= cursorX + TILE_SIZE * 3.5;
-      });
-      const snappedX = anchor ? timeToWorldX(anchor.timeSec, timeline) : cursorX;
-      const energy = anchor?.strength ?? sec.avgEnergy;
+    // Combine into ordered musical anchors prioritizing real kick/snare transients
+    type Anchor = { timeSec: number; x: number; band: 'kick' | 'snare'; strength: number };
+    const anchors: Anchor[] = [];
 
-      // Insert breather after hard segment or during low-energy outro
-      if (prevWasHard || (sec.kind === 'outro' && rng() < 0.45)) {
-        const br = getBreatherTemplate(sec.mode);
-        const brEnd = snappedX + br.widthTiles * TILE_SIZE;
-        if (brEnd <= safeEndX + TILE_SIZE) {
-          const id = `chunk_${chunkCounter++}`;
-          chunks.push({
-            id,
-            templateId: br.id,
-            mode: sec.mode,
-            speed: sec.speed,
-            startX: snappedX,
-            endX: brEnd,
-            startTimeSec: anchor?.timeSec ?? sec.startTimeSec,
-            endTimeSec: sec.endTimeSec,
-            difficulty: 0,
-            isBreather: true,
-            entryMode: sec.mode,
-            entrySpeed: sec.speed,
-            objects: [],
-          });
-          cursorX = brEnd;
-          prevWasHard = false;
-          continue;
+    if (secOnsets.length >= 2) {
+      for (const o of secOnsets) {
+        anchors.push({
+          timeSec: o.timeSec,
+          x: timeToWorldX(o.timeSec, timeline),
+          band: o.band === 'snare' ? 'snare' : 'kick',
+          strength: o.strength,
+        });
+      }
+    } else {
+      for (const b of secBeats) {
+        if (sec.kind === 'intro' || sec.kind === 'breakdown' || sec.kind === 'outro') {
+          if (b.beatIndex % 2 !== 0) continue;
         }
+        anchors.push({
+          timeSec: b.timeSec,
+          x: timeToWorldX(b.timeSec, timeline),
+          band: b.beatIndex % 2 === 0 ? 'kick' : 'snare',
+          strength: b.strength,
+        });
+      }
+    }
+
+    const secObjects: LevelObject[] = [];
+    const minSpacingX = Math.max(
+      minGroundClearanceX(secSpeed, config.minGapArcFactor),
+      vx * config.minReactionSec,
+    );
+
+    for (const anchor of anchors) {
+      if (anchor.x < cursorX) continue;
+      if (anchor.x >= safeEndX - TILE_SIZE * 2) break;
+
+      // Section-aware sparseness filter (intro/breakdown/outro breathe naturally!)
+      if (
+        (sec.kind === 'intro' || sec.kind === 'outro') &&
+        anchor.strength < 0.42
+      ) {
+        continue;
+      }
+      if (sec.kind === 'breakdown' && anchor.strength < 0.36) {
+        continue;
       }
 
-      const maxDiff =
-        sec.kind === 'intro' || sec.kind === 'outro'
-          ? 1
-          : energy > 0.78 || sec.kind === 'drop'
-          ? 3
-          : energy > 0.48
-          ? 2
-          : 1;
+      const built = buildPatternForAnchor({
+        idPrefix: `s${sec.index}_p${objGroupCounter++}`,
+        anchorX: anchor.x,
+        maxEndX: safeEndX,
+        speed: secSpeed,
+        vx,
+        mode: secMode,
+        sectionKind: sec.kind,
+        band: anchor.band,
+        strength: anchor.strength * config.intensityScale,
+        config,
+        rng,
+      });
 
-      const remainingTiles = (safeEndX - snappedX) / TILE_SIZE;
-      const candidates = getCandidatesForMode(sec.mode, sec.speed, maxDiff).filter(
-        (t) => t.widthTiles <= remainingTiles + 1,
-      );
-
-      if (candidates.length === 0) {
-        break;
-      }
-
-      // Bias toward stronger/harder patterns on strong beats & drops
-      const pool =
-        anchor?.isDrop || energy > 0.75
-          ? candidates.filter((c) => c.difficulty >= Math.min(2, maxDiff))
-          : candidates;
-      const pickPool = pool.length > 0 ? pool : candidates;
-      const chosen = pickPool[Math.floor(rng() * pickPool.length)];
-
-      const chunkId = `chunk_${chunkCounter++}`;
-      const objs = instantiateTemplate(chosen, snappedX, chunkId);
-
-      // Clamp any object strictly inside playfield
-      for (const o of objs) {
+      // Anti-garbage guard: enforce bounds on every produced object
+      for (const o of built.objects) {
         if (o.y < 0) o.y = 0;
         if (o.y > PLAYFIELD_HEIGHT - TILE_SIZE) o.y = PLAYFIELD_HEIGHT - TILE_SIZE;
+        secObjects.push(o);
       }
 
-      const chunkEndX = snappedX + chosen.widthTiles * TILE_SIZE;
-      chunks.push({
-        id: chunkId,
-        templateId: chosen.id,
-        mode: sec.mode,
-        speed: sec.speed,
-        startX: snappedX,
-        endX: chunkEndX,
-        startTimeSec: anchor?.timeSec ?? sec.startTimeSec,
-        endTimeSec: sec.endTimeSec,
-        difficulty: chosen.difficulty,
-        isBreather: false,
-        entryMode: sec.mode,
-        entrySpeed: sec.speed,
-        objects: objs,
-      });
-
-      prevWasHard = chosen.difficulty >= 3;
-      cursorX = chunkEndX;
+      cursorX = Math.max(built.endX, anchor.x + minSpacingX);
     }
+
+    placedSections.push({
+      index: sec.index,
+      kind: sec.kind,
+      mode: secMode,
+      speed: secSpeed,
+      startX: secStartX,
+      endX: secEndX,
+      startTimeSec: sec.startTimeSec,
+      endTimeSec: sec.endTimeSec,
+      objects: secObjects,
+    });
   }
 
   const endX = timeToWorldX(beatMap.durationSec, timeline);
-  const objects = flattenLevelObjects(portals, chunks);
+  const objects = flattenSections(portals, placedSections);
 
   return {
     level: {
@@ -250,7 +232,7 @@ export function assembleLevel(seed: string, beatMap: BeatMap): AssembledLevel {
       objects,
       checkpointsX,
     },
-    chunks,
+    sections: placedSections,
     timeline,
     endX,
   };

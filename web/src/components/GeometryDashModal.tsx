@@ -1,18 +1,23 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { Flag, Pause, Play, RotateCcw, X } from 'lucide-react';
-import { api } from '../lib/api';
+import { api, buildStreamUrl } from '../lib/api';
+import { getOfflineTrackBlob } from '../lib/offlineCache';
 import { getLiveAudioTime, usePlayerStore } from '../store/playerStore';
 import {
+  BeatMap,
   createInitialPlayerState,
+  decodeAndAnalyzeTrack,
   GeneratedBundle,
   generateLevelForTrack,
+  generateLevelFromBeatMap,
   GameMode,
   LevelObject,
   PHYSICS,
   PLAYFIELD_HEIGHT,
   PLAYER_SIZE,
   PlayerSimState,
+  SectionKind,
   SpeedMultiplier,
   stepPlayer,
   TILE_SIZE,
@@ -81,6 +86,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
 
   const [resolvedBpm, setResolvedBpm] = useState(bpm >= 60 && bpm <= 210 ? bpm : 128);
   const [hasRealBpm, setHasRealBpm] = useState(bpm >= 60 && bpm <= 210);
+  const [decodedBeatMap, setDecodedBeatMap] = useState<BeatMap | null>(null);
 
   // Zero-lag direct DOM HUD refs (never call setState inside requestAnimationFrame!)
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -90,6 +96,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
   const bestRef = useRef<HTMLSpanElement | null>(null);
   const modeRef = useRef<HTMLSpanElement | null>(null);
   const speedRef = useRef<HTMLSpanElement | null>(null);
+  const sectionRef = useRef<HTMLSpanElement | null>(null);
   const hintRef = useRef<HTMLDivElement | null>(null);
   const validatorRef = useRef<HTMLSpanElement | null>(null);
 
@@ -115,6 +122,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     lastDisplayedPct: number;
     lastDisplayedMode: string;
     lastDisplayedSpeed: string;
+    lastDisplayedSection: string;
   }>({
     player: createInitialPlayerState(0, 'cube', 1),
     usedIds: new Set<string>(),
@@ -131,6 +139,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     lastDisplayedPct: -1,
     lastDisplayedMode: '',
     lastDisplayedSpeed: '',
+    lastDisplayedSection: '',
   });
 
   useEffect(() => {
@@ -227,6 +236,48 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     };
   }, [open]);
 
+  // Real waveform Drop & Beat Map decoding in background (IndexedDB offline blob or same-origin stream)
+  useEffect(() => {
+    if (!open || !currentTrack) {
+      setDecodedBeatMap(null);
+      return;
+    }
+    const isPreview = usePlayerStore.getState().isPreview;
+    if (isPreview) {
+      setDecodedBeatMap(null);
+      return;
+    }
+    let cancelled = false;
+    const ac = new AbortController();
+    setDecodedBeatMap(null);
+
+    (async () => {
+      try {
+        const offlineBlob = await getOfflineTrackBlob(currentTrack.id).catch(() => null);
+        if (cancelled) return;
+        const bm = await decodeAndAnalyzeTrack({
+          trackId: currentTrack.id,
+          offlineBlob,
+          streamUrl: offlineBlob ? undefined : buildStreamUrl(currentTrack.id),
+          hintBpm: resolvedBpm,
+          signal: ac.signal,
+        });
+        if (!cancelled && bm && bm.analysisSource === 'waveform') {
+          setDecodedBeatMap(bm);
+          setResolvedBpm(bm.bpm);
+          setHasRealBpm(true);
+        }
+      } catch {
+        // Keep clean procedural fallback
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+      ac.abort();
+    };
+  }, [open, currentTrack?.id]);
+
   // Main silky-smooth 60/120fps phase-locked loop driven by the 6-layer generator
   useEffect(() => {
     if (!open || !currentTrack) return;
@@ -244,12 +295,18 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     }
 
     const durInit = usePlayerStore.getState().duration || currentTrack.duration_sec || 180;
-    const bundle = generateLevelForTrack({
-      seed: currentTrack.id,
-      durationSec: durInit,
-      bpm: resolvedBpm,
-      ambientColor: ambientColor || undefined,
-    });
+    const bundle = decodedBeatMap
+      ? generateLevelFromBeatMap({
+          seed: currentTrack.id,
+          beatMap: decodedBeatMap,
+          ambientColor: ambientColor || undefined,
+        })
+      : generateLevelForTrack({
+          seed: currentTrack.id,
+          durationSec: durInit,
+          bpm: resolvedBpm,
+          ambientColor: ambientColor || undefined,
+        });
     bundleRef.current = bundle;
 
     const initTime = getLiveAudioTime();
@@ -266,7 +323,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     }
     sim.smoothTime = initTime;
     sim.accumulator = 0;
-    sim.invulnTimer = 0.6;
+    sim.invulnTimer = 0.7;
     sim.crashTimer = 0;
     sim.flashAlpha = 0;
     sim.attempt = 1;
@@ -277,15 +334,20 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     sim.lastDisplayedPct = -1;
     sim.lastDisplayedMode = '';
     sim.lastDisplayedSpeed = '';
+    sim.lastDisplayedSection = '';
 
     if (attemptRef.current) attemptRef.current.textContent = '1';
     if (bestRef.current) bestRef.current.textContent = `${savedBest}%`;
     if (validatorRef.current) {
-      const { repairedCount, totalChunks } = bundle.validation;
+      const { repairedCount, totalSections } = bundle.validation;
+      const srcTag =
+        bundle.beatMap.analysisSource === 'waveform'
+          ? `WAV · ${bundle.beatMap.drops.length} др.`
+          : 'АВТО';
       validatorRef.current.textContent =
         repairedCount > 0
-          ? `проверено ${totalChunks} · фикс ${repairedCount}`
-          : `проверено ${totalChunks}`;
+          ? `${srcTag} · секций ${totalSections} · фикс ${repairedCount}`
+          : `${srcTag} · секций ${totalSections}`;
     }
 
     const resize = () => {
@@ -303,7 +365,15 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
     const checkpoints = bundle.level.checkpointsX;
     const decorSections = bundle.decor.sections;
     const shakeTriggers = bundle.decor.shakeTriggers;
+    const pulseTriggers = bundle.decor.pulseTriggers;
     const accents = bundle.decor.accentForMode;
+    const SECTION_COLORS: Record<SectionKind, string> = {
+      intro: '#A1A1A6',
+      breakdown: '#38bdf8',
+      buildup: '#fbbf24',
+      drop: '#f43f5e',
+      outro: '#A1A1A6',
+    };
 
     let raf = 0;
     let lastTs = performance.now();
@@ -356,7 +426,17 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       const curTime = sim.smoothTime;
       const curBeat = curTime * (resolvedBpm / 60);
       const beatFrac = curBeat - Math.floor(curBeat);
-      const pulse = Math.pow(1 - beatFrac, 3);
+      let pulse = Math.pow(1 - beatFrac, 3) * 0.45;
+      // Layer 6 real kick/snare/drop pulse triggers
+      for (const ptr of pulseTriggers) {
+        const dtP = curTime - ptr.timeSec;
+        if (dtP >= 0 && dtP <= 0.22) {
+          const boost = Math.pow(1 - dtP / 0.22, 2) * ptr.strength * (ptr.band === 'drop' ? 1.1 : 0.78);
+          if (boost > pulse) pulse = boost;
+        }
+        if (ptr.timeSec > curTime + 0.05) break;
+      }
+      pulse = Math.min(1, pulse);
       const worldX = timeToWorldX(curTime, bundle.timeline);
 
       // Update latest passed checkpoint
@@ -534,6 +614,15 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       if (spdLbl !== sim.lastDisplayedSpeed) {
         sim.lastDisplayedSpeed = spdLbl;
         if (speedRef.current) speedRef.current.textContent = spdLbl;
+      }
+
+      const secKind = activeDecor?.kind || 'intro';
+      if (secKind !== sim.lastDisplayedSection) {
+        sim.lastDisplayedSection = secKind;
+        if (sectionRef.current) {
+          sectionRef.current.textContent = secKind.toUpperCase();
+          sectionRef.current.style.color = SECTION_COLORS[secKind];
+        }
       }
 
       // --- RENDER ---
@@ -859,7 +948,7 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
       cancelAnimationFrame(raf);
       window.removeEventListener('resize', resize);
     };
-  }, [open, currentTrack?.id, resolvedBpm, ambientColor]);
+  }, [open, currentTrack?.id, resolvedBpm, ambientColor, decodedBeatMap]);
 
   return (
     <AnimatePresence>
@@ -897,6 +986,12 @@ export const GeometryDashModal: React.FC<GeometryDashModalProps> = ({ open, bpm,
                   className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-[#facc15] shrink-0 tabular-nums"
                 >
                   1×
+                </span>
+                <span
+                  ref={sectionRef}
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-black/50 border border-white/15 text-white/75 shrink-0"
+                >
+                  INTRO
                 </span>
               </div>
               <div className="text-[11px] text-white/75 tabular-nums flex items-center gap-1.5 flex-wrap">
