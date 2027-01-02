@@ -159,11 +159,11 @@ export const FullPlayer: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex-1 min-h-0 flex flex-col items-center justify-between px-6 max-w-md w-full mx-auto">
+          <div className="flex-1 min-h-0 flex flex-col items-center px-6 max-w-md w-full mx-auto gap-2">
             {panelMode === 'player' && (
               <>
-                {/* Swipeable Artwork */}
-                <div className="relative flex-1 flex items-center justify-center w-full py-4 min-h-0">
+                {/* Swipeable Artwork — constrained inside flex slot so it never overlaps title */}
+                <div className="relative flex-1 min-h-0 w-full flex items-center justify-center py-2 overflow-hidden">
                   <motion.div
                     key={currentTrack.id}
                     drag={!isPreview ? 'x' : false}
@@ -180,19 +180,19 @@ export const FullPlayer: React.FC = () => {
                     }}
                     animate={{ scale: isPlaying ? 1 : 0.94 }}
                     transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    className="relative z-10 w-full max-w-[332px] aspect-square shadow-[0_16px_40px_rgba(0,0,0,0.48)] rounded-xl overflow-hidden"
+                    className="h-full max-h-[320px] max-w-full aspect-square shadow-[0_16px_40px_rgba(0,0,0,0.5)] rounded overflow-hidden"
                   >
                     <Artwork
                       src={currentTrack.cover_url}
                       alt={currentTrack.title}
                       sizeClass="w-full h-full"
-                      roundedClass="rounded-xl"
+                      roundedClass="rounded"
                     />
                   </motion.div>
                 </div>
 
                 {/* Title + Like */}
-                <div className="w-full flex items-center justify-between gap-3 mt-1">
+                <div className="w-full shrink-0 flex items-center justify-between gap-3 pt-1">
                   <div className="min-w-0">
                     <h2 className="text-[20px] font-semibold text-[#EDEDED] truncate">
                       {currentTrack.title}
@@ -205,11 +205,11 @@ export const FullPlayer: React.FC = () => {
                     <button
                       type="button"
                       onClick={handleToggleLike}
-                      className="w-12 h-12 rounded-full flex items-center justify-center active:bg-white/10 shrink-0"
+                      className="w-11 h-11 rounded-full flex items-center justify-center active:bg-white/10 shrink-0"
                       aria-label="Нравится"
                     >
                       <Heart
-                        className={`w-[25px] h-[25px] ${
+                        className={`w-[24px] h-[24px] ${
                           currentTrack.is_liked
                             ? 'fill-[#1ed760] text-[#1ed760]'
                             : 'text-white/80'
@@ -220,7 +220,7 @@ export const FullPlayer: React.FC = () => {
                 </div>
 
                 {/* Scrubber */}
-                <div className="w-full mt-4">
+                <div className="w-full shrink-0 mt-2">
                   <input
                     type="range"
                     min={0}
@@ -238,7 +238,7 @@ export const FullPlayer: React.FC = () => {
                 </div>
 
                 {/* Transport */}
-                <div className="w-full flex items-center justify-between mt-3">
+                <div className="w-full shrink-0 flex items-center justify-between mt-1">
                   <button
                     type="button"
                     onClick={toggleShuffle}
@@ -334,8 +334,8 @@ export const FullPlayer: React.FC = () => {
                         <Reorder.Item
                           key={t.id}
                           value={t}
-                          className={`flex items-center gap-3 p-2.5 rounded-lg ${
-                            active ? 'bg-white/12' : 'bg-[#181818]'
+                          className={`flex items-center gap-3 p-2.5 rounded ${
+                            active ? 'bg-white/10' : 'bg-[#181818]'
                           }`}
                         >
                           <GripVertical className="w-4 h-4 text-white/35 shrink-0 cursor-grab active:cursor-grabbing" />
@@ -409,11 +409,11 @@ export const FullPlayer: React.FC = () => {
 
             {/* Bottom bar */}
             {!isPreview && (
-              <div className="w-full flex items-center justify-between pt-3 shrink-0 gap-1">
+              <div className="w-full flex items-center justify-between pt-2 shrink-0 gap-1">
                 <button
                   type="button"
                   onClick={() => setPanelMode((m) => (m === 'lyrics' ? 'player' : 'lyrics'))}
-                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     panelMode === 'lyrics'
                       ? 'bg-[#242424] text-[#EDEDED]'
                       : 'text-[#A1A1A6] active:bg-white/10'
@@ -425,7 +425,7 @@ export const FullPlayer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setSpeedSheetOpen(true)}
-                  className={`min-h-10 px-3 rounded-lg flex items-center justify-center text-[12px] font-medium tabular-nums transition-colors ${
+                  className={`min-h-10 px-3 rounded flex items-center justify-center text-[12px] font-medium tabular-nums transition-colors ${
                     Math.abs(playbackRate - 1) > 0.01
                       ? 'bg-[#1ED760]/15 text-[#1ED760]'
                       : 'text-[#A1A1A6] active:bg-white/10'
@@ -437,7 +437,7 @@ export const FullPlayer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => toggleOfflineTrack(currentTrack)}
-                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     offlineIds[currentTrack.id]
                       ? 'bg-[#1ED760]/15 text-[#1ED760]'
                       : 'text-[#A1A1A6] active:bg-white/10'
@@ -455,7 +455,7 @@ export const FullPlayer: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setPanelMode((m) => (m === 'queue' ? 'player' : 'queue'))}
-                  className={`min-h-10 px-3 rounded-lg flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
+                  className={`min-h-10 px-3 rounded flex items-center gap-1.5 text-[12px] font-medium transition-colors ${
                     panelMode === 'queue'
                       ? 'bg-[#242424] text-[#EDEDED]'
                       : 'text-[#A1A1A6] active:bg-white/10'

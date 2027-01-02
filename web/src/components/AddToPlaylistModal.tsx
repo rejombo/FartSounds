@@ -64,7 +64,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
             exit={{ y: '100%' }}
             transition={{ duration: 0.26, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg rounded-t-[20px] bg-[#181818] border-t border-white/[0.08] p-5"
+            className="w-full max-w-lg rounded-t-md bg-[#181818] border-t border-white/[0.08] p-5"
             style={{ paddingBottom: 'calc(var(--safe-bottom) + 20px)' }}
           >
             <div className="flex items-center justify-between mb-4">
@@ -94,12 +94,12 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 placeholder="Новый плейлист"
-                className="flex-1 h-11 px-4 rounded-lg bg-[#242424] text-[15px] text-[#EDEDED] placeholder:text-[#85858B] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
+                className="flex-1 h-11 px-4 rounded bg-[#242424] text-[15px] text-[#EDEDED] placeholder:text-[#85858B] focus:outline-none focus:ring-1 focus:ring-[#1ED760]"
               />
               <button
                 type="submit"
                 disabled={!newName.trim() || createMutation.isPending}
-                className="h-11 px-4 rounded-lg bg-[#1ED760] text-[#121212] text-[14px] font-medium disabled:opacity-40 flex items-center gap-1.5"
+                className="h-11 px-4 rounded bg-[#1ED760] text-[#121212] text-[14px] font-medium disabled:opacity-40 flex items-center gap-1.5"
               >
                 <Plus className="w-4 h-4" />
                 Создать
@@ -117,7 +117,7 @@ export const AddToPlaylistModal: React.FC<AddToPlaylistModalProps> = ({ track, o
                     key={pl.id}
                     type="button"
                     onClick={() => addMutation.mutate({ playlistId: pl.id, trackId: track.id })}
-                    className="w-full min-h-[52px] px-3.5 rounded-xl flex items-center justify-between bg-white/[0.04] active:bg-white/10 transition-colors"
+                    className="w-full min-h-[52px] px-3.5 rounded flex items-center justify-between bg-[#242424] active:bg-[#323232] transition-colors"
                   >
                     <div className="text-left min-w-0">
                       <div className="text-[15px] font-medium text-white truncate">{pl.name}</div>

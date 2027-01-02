@@ -42,7 +42,7 @@ export const MiniPlayer: React.FC = () => {
       }}
       whileTap={{ scale: 0.99 }}
       onClick={() => setExpanded(true)}
-      className="fixed left-2 right-2 z-40 rounded-xl overflow-hidden border border-white/[0.08] bg-[#181818] no-select cursor-pointer max-w-2xl mx-auto"
+      className="fixed left-2 right-2 z-40 rounded overflow-hidden border border-white/[0.08] bg-[#181818] no-select cursor-pointer max-w-2xl mx-auto"
       style={{
         bottom: 'calc(var(--tabbar-height) + var(--safe-bottom) + 8px)',
       }}
@@ -52,7 +52,7 @@ export const MiniPlayer: React.FC = () => {
           src={currentTrack.cover_url}
           alt={currentTrack.title}
           sizeClass="w-10 h-10"
-          roundedClass="rounded-lg"
+          roundedClass="rounded-sm"
         />
 
         <div className="flex-1 min-w-0">

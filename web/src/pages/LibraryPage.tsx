@@ -244,7 +244,7 @@ export const LibraryPage: React.FC = () => {
             <button
               type="button"
               onClick={() => setFilter('liked')}
-              className="h-12 rounded-lg bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2"
+              className="h-12 rounded bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2"
             >
               <div className="w-12 h-12 bg-[#242424] flex items-center justify-center shrink-0">
                 <Heart className="w-4 h-4 fill-[#1ED760] text-[#1ED760]" />
@@ -256,7 +256,7 @@ export const LibraryPage: React.FC = () => {
                 key={t.id}
                 type="button"
                 onClick={() => playTrack(t, filteredTracks)}
-                className="h-12 rounded-lg bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2 text-left"
+                className="h-12 rounded bg-[#181818] border border-white/[0.08] flex items-center gap-2.5 overflow-hidden active:bg-[#242424] transition-colors pr-2 text-left"
               >
                 <Artwork
                   src={t.cover_url}
@@ -279,7 +279,7 @@ export const LibraryPage: React.FC = () => {
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
               placeholder="Поиск в медиатеке"
-              className="w-full h-10 pl-10 pr-9 rounded-md bg-[#242424] text-[16px] text-white placeholder:text-[#b3b3b3] focus:outline-none focus:ring-1 focus:ring-white/30"
+              className="w-full h-10 pl-10 pr-9 rounded bg-[#242424] text-[16px] text-white placeholder:text-[#b3b3b3] focus:outline-none focus:ring-1 focus:ring-white/30"
             />
             {localQuery && (
               <button
@@ -307,12 +307,12 @@ export const LibraryPage: React.FC = () => {
               onChange={(e) => setNewPlName(e.target.value)}
               placeholder="Название плейлиста"
               autoFocus
-              className="flex-1 h-11 px-3.5 rounded-lg bg-[#242424] text-[15px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-2 focus:ring-[#1ED760]"
+              className="flex-1 h-11 px-3.5 rounded bg-[#242424] text-[15px] text-white placeholder:text-[#9C9B9A] focus:outline-none focus:ring-1 focus:ring-[#1ED760]"
             />
             <button
               type="submit"
               disabled={!newPlName.trim()}
-              className="h-11 px-5 rounded-full bg-[#1ED760] text-black text-[14px] font-bold disabled:opacity-40"
+              className="h-11 px-5 rounded bg-[#1ED760] text-black text-[14px] font-medium disabled:opacity-40"
             >
               OK
             </button>
@@ -328,15 +328,15 @@ export const LibraryPage: React.FC = () => {
                 key={pl.id}
                 type="button"
                 onClick={() => setSelectedPlaylist(pl)}
-                className="text-left p-3 rounded-xl bg-[#181818] active:bg-[#242424] transition-colors"
+                className="text-left p-2.5 rounded bg-[#181818] border border-white/[0.06] active:bg-[#242424] transition-colors"
               >
-                <div className="aspect-square rounded-lg overflow-hidden bg-[#242424] mb-2.5 flex items-center justify-center">
+                <div className="aspect-square rounded-sm overflow-hidden bg-[#242424] mb-2 flex items-center justify-center">
                   {pl.cover_urls.length > 0 ? (
                     <Artwork
                       src={pl.cover_urls[0]}
                       alt={pl.name}
                       sizeClass="w-full h-full"
-                      roundedClass="rounded-lg"
+                      roundedClass="rounded-sm"
                     />
                   ) : (
                     <Disc3 className="w-10 h-10 text-[#9C9B9A]/40" />

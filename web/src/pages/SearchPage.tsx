@@ -117,7 +117,7 @@ export const SearchPage: React.FC = () => {
             placeholder="Что хочешь послушать?"
             autoComplete="off"
             autoCorrect="off"
-            className="w-full h-12 pl-11 pr-10 rounded-md bg-white text-[16px] font-medium text-black placeholder:text-[#555555] focus:outline-none"
+            className="w-full h-11 pl-11 pr-10 rounded bg-white text-[16px] font-medium text-black placeholder:text-[#555555] focus:outline-none"
           />
           {input && (
             <button
@@ -137,7 +137,7 @@ export const SearchPage: React.FC = () => {
       <div className="flex-1 safe-scroll pb-[148px]">
         {/* Soft preparation banner (no technical or origin details) */}
         {activeJobs.length > 0 && (
-          <div className="mx-4 mb-3 p-3 rounded-xl bg-[#181818] border border-white/[0.08] space-y-2">
+          <div className="mx-4 mb-3 p-3 rounded bg-[#181818] border border-white/[0.08] space-y-2">
             <div className="text-[12px] font-medium text-[#1ED760]">
               Подготовка треков ({activeJobs.length})
             </div>
@@ -198,9 +198,9 @@ export const SearchPage: React.FC = () => {
                       src={item.cover_url}
                       alt={item.title}
                       sizeClass="w-12 h-12"
-                      roundedClass="rounded-lg"
+                      roundedClass="rounded-sm"
                     />
-                    <div className="absolute inset-0 rounded-lg bg-black/35 flex items-center justify-center opacity-90">
+                    <div className="absolute inset-0 rounded-sm bg-black/35 flex items-center justify-center opacity-90">
                       <Play className="w-4 h-4 fill-white text-white ml-0.5" />
                     </div>
                   </button>

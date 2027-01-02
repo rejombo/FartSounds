@@ -127,7 +127,7 @@ export const TrackRow: React.FC<TrackRowProps> = ({
             src={track.cover_url}
             alt={track.title}
             sizeClass="w-12 h-12"
-            roundedClass="rounded"
+            roundedClass="rounded-sm"
           />
           {isPreparing && (
             <div className="absolute inset-0 rounded bg-black/55 flex items-center justify-center">

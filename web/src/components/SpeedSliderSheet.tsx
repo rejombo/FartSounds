@@ -110,7 +110,7 @@ export const SpeedSliderSheet: React.FC<SpeedSliderSheetProps> = ({
             exit={{ y: '100%' }}
             transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md rounded-t-[20px] bg-[#181818] border-t border-white/[0.08] px-6 pt-3 no-select"
+            className="w-full max-w-md rounded-t-md bg-[#181818] border-t border-white/[0.08] px-6 pt-3 no-select"
             style={{ paddingBottom: 'calc(var(--safe-bottom) + 24px)' }}
           >
             {/* Drag handle */}
@@ -209,7 +209,7 @@ export const SpeedSliderSheet: React.FC<SpeedSliderSheetProps> = ({
                     key={preset}
                     type="button"
                     onClick={() => onChange(preset)}
-                    className={`h-10 rounded-lg text-[13px] font-medium tabular-nums transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1ED760] ${
+                    className={`h-10 rounded text-[13px] font-medium tabular-nums transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-[#1ED760] ${
                       active
                         ? 'bg-[#1ED760] text-[#121212]'
                         : 'bg-[#242424] text-[#EDEDED] active:bg-[#323232]'
