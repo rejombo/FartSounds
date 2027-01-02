@@ -134,15 +134,20 @@ async def list_my_jobs(
     current_user: User = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = (
-        select(TrackJob, Track)
-        .join(Track, Track.id == TrackJob.track_id)
-        .where(TrackJob.user_id == current_user.id)
-        .order_by(desc(TrackJob.updated_at))
-        .limit(20)
-    )
-    rows = (await db.execute(stmt)).all()
-    return [_serialize_job(job, track) for job, track in rows]
+    # Clean up any legacy stuck background jobs from the removed downloader worker
+    stale = (
+        await db.execute(
+            select(TrackJob).where(
+                TrackJob.user_id == current_user.id,
+                TrackJob.status.in_(["queued", "matching", "processing"]),
+            )
+        )
+    ).scalars().all()
+    if stale:
+        for job in stale:
+            await db.delete(job)
+        await db.commit()
+    return []
 
 
 @router.post("/add", response_model=AddTrackResponse)
@@ -312,7 +317,18 @@ async def remove_from_library(
     ).scalar_one_or_none()
     if lib:
         await db.delete(lib)
-        await db.commit()
+    # Also clear any stale TrackJob entries for this user & track
+    jobs = (
+        await db.execute(
+            select(TrackJob).where(
+                TrackJob.user_id == current_user.id,
+                TrackJob.track_id == track_id,
+            )
+        )
+    ).scalars().all()
+    for j in jobs:
+        await db.delete(j)
+    await db.commit()
 
 
 @router.post("/{track_id}/like", response_model=TrackOut)

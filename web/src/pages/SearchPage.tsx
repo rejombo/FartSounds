@@ -44,22 +44,6 @@ export const SearchPage: React.FC = () => {
     retry: 0,
   });
 
-  const jobsQuery = useQuery({
-    queryKey: ['track-jobs'],
-    queryFn: api.getJobs,
-    refetchInterval: (query) => {
-      const jobs = query.state.data || [];
-      const active = jobs.some(
-        (j) => j.status === 'queued' || j.status === 'matching' || j.status === 'processing'
-      );
-      return active ? 1500 : false;
-    },
-  });
-
-  const activeJobs = (jobsQuery.data || []).filter(
-    (j) => j.status === 'queued' || j.status === 'matching' || j.status === 'processing'
-  );
-
   const addMutation = useMutation({
     mutationFn: (item: SearchResultItem) =>
       api.addTrack({
@@ -156,31 +140,6 @@ export const SearchPage: React.FC = () => {
       </header>
 
       <div className="flex-1 safe-scroll pb-[148px]">
-        {/* Soft preparation banner (no technical or origin details) */}
-        {activeJobs.length > 0 && (
-          <div className="mx-4 mb-3 p-3 rounded bg-[#181818] border border-white/[0.08] space-y-2">
-            <div className="text-[12px] font-medium text-[#1ED760]">
-              Подготовка треков ({activeJobs.length})
-            </div>
-            {activeJobs.map((job) => (
-              <div key={job.id} className="flex items-center gap-3">
-                <Loader2 className="w-4 h-4 text-[#1ED760] animate-spin shrink-0" />
-                <div className="flex-1 min-w-0">
-                  <div className="text-[14px] font-medium text-[#EDEDED] truncate">
-                    {job.title || 'Трек'}
-                  </div>
-                  <div className="h-1 rounded-full bg-white/10 overflow-hidden mt-1">
-                    <div
-                      className="h-full bg-[#1ED760] transition-[width] duration-300"
-                      style={{ width: `${Math.max(12, job.progress_pct)}%` }}
-                    />
-                  </div>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-
         {debouncedQuery.length < 2 ? (
           <div className="text-center py-20 px-8">
             <Search className="w-12 h-12 text-white/15 mx-auto mb-3" />
