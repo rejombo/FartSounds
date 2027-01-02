@@ -49,33 +49,6 @@ services:
     expose:
       - "8000"
 
-  worker:
-    build:
-      context: ./backend
-      dockerfile: Dockerfile
-    restart: unless-stopped
-    command: ["arq", "app.services.audio_worker.WorkerSettings"]
-    env_file:
-      - .env
-    environment:
-      DATABASE_URL: postgresql+asyncpg://fartsounds:${POSTGRES_PASSWORD:-fartsounds_secret}@postgres:5432/fartsounds
-      REDIS_URL: redis://redis:6379/0
-      STORAGE_PATH: /storage
-      USE_ARQ_WORKER: "true"
-    volumes:
-      - audio_storage:/storage
-    depends_on:
-      postgres:
-        condition: service_healthy
-      redis:
-        condition: service_healthy
-
-  bgutil-provider:
-    image: brainicism/bgutil-ytdlp-pot-provider
-    restart: unless-stopped
-    ports:
-      - "4416:4416"
-
   bot:
     build:
       context: ./bot
@@ -88,7 +61,6 @@ services:
       TOKEN: ${BOT_TOKEN}
       DUMP_CHAT_ID: ${DUMP_CHAT_ID}
       ALLOWED_USERS: ${ALLOWED_USERS}
-      BGUTIL_URL: http://bgutil-provider:4416
       AUDIO_FORMAT: ${AUDIO_FORMAT:-m4a}
       AUDIO_CACHE_DB: /app/data/audio_cache.db
       APP_INGEST_URL: ${APP_INGEST_URL:-http://backend:8000/api/ingest}
@@ -97,7 +69,6 @@ services:
       - bot_cookies:/app/cookies
       - bot_data:/app/data
     depends_on:
-      - bgutil-provider
       - backend
 
   web:

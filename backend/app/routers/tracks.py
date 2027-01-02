@@ -18,7 +18,6 @@ from app.schemas.dto import (
     TrackOut,
 )
 from app.services import telegram_service
-from app.services.audio_worker import process_track_job
 from app.services.genius_client import fetch_lyrics_for_track
 from app.services.lrclib_client import fetch_lyrics_lrclib
 from app.services.track_matching import compute_track_hash
@@ -60,22 +59,6 @@ def _serialize_job(job: TrackJob, track: Optional[Track] = None) -> TrackJobOut:
         created_at=job.created_at,
         updated_at=job.updated_at,
     )
-
-
-async def _enqueue_job(background_tasks: BackgroundTasks, track_id: str, job_id: str) -> None:
-    settings = get_settings()
-    if settings.USE_ARQ_WORKER and settings.REDIS_URL:
-        try:
-            from arq import create_pool
-            from arq.connections import RedisSettings
-
-            pool = await create_pool(RedisSettings.from_dsn(settings.REDIS_URL))
-            await pool.enqueue_job("arq_process_track", track_id, job_id)
-            await pool.close()
-            return
-        except Exception:
-            pass
-    background_tasks.add_task(process_track_job, track_id, job_id)
 
 
 @router.get("/library", response_model=list[TrackOut])
@@ -250,6 +233,13 @@ async def add_track(
             job=_serialize_job(active_job, track),
         )
 
+    if not current_user.telegram_chat_id:
+        await db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Сначала привяжи Telegram в разделе «Профиль», чтобы переносить треки через бота",
+        )
+
     track.status = "queued"
     job = TrackJob(
         user_id=current_user.id,
@@ -263,26 +253,18 @@ async def add_track(
     await db.refresh(lib)
     await db.refresh(job)
 
-    if current_user.telegram_chat_id:
-        inline_query = f"@DeezerMusicBot {track.artist} {track.title}".strip()
-        msg_text = (
-            "Скопируй, выбери трек и отправь мне:\n"
-            f"<code>{html.escape(inline_query)}</code>"
-        )
-        background_tasks.add_task(
-            telegram_service.send_text_message,
-            current_user.telegram_chat_id,
-            msg_text,
-            None,
-            "HTML",
-        )
-        return AddTrackResponse(
-            state="processing",
-            track=serialize_track(track, lib),
-            job=_serialize_job(job, track),
-        )
-
-    await _enqueue_job(background_tasks, track.id, job.id)
+    inline_query = f"@DeezerMusicBot {track.artist} {track.title}".strip()
+    msg_text = (
+        "Скопируй, выбери трек и отправь мне:\n"
+        f"<code>{html.escape(inline_query)}</code>"
+    )
+    background_tasks.add_task(
+        telegram_service.send_text_message,
+        current_user.telegram_chat_id,
+        msg_text,
+        None,
+        "HTML",
+    )
 
     return AddTrackResponse(
         state="processing",
